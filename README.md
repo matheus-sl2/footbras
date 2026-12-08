@@ -37,7 +37,7 @@ Depois abra no navegador:
 Você pode subir este repositório no **GitHub** e publicar gratuitamente sem deixar seu PC ligado:
 
 1. Crie um banco **PostgreSQL gratuito** no [Neon](https://neon.tech) e copie a `DATABASE_URL`.
-2. Crie um **Web Service gratuito** no [Render](https://render.com) conectado ao seu repositório do GitHub (ele detecta automaticamente o arquivo `render.yaml`, compila servidor + interface web e serve tudo em um link único `https://seu-app.onrender.com`).
+2. Crie um **Web Service gratuito** no [Render](https://render.com) conectado ao seu repositório do GitHub (ele detecta automaticamente o arquivo `render.yaml`, compila servidor + interface web com `npm install --include=dev && npm run build` e serve tudo em um link único `https://seu-app.onrender.com`).
 3. Configure a variável de ambiente `DATABASE_URL` no painel do Render com a URL do Neon.
 4. *(Opcional)* Se preferir hospedar o frontend separado na Vercel/GitHub Pages, defina `VITE_API_URL=https://seu-app.onrender.com` no build do `apps/web`.
 
