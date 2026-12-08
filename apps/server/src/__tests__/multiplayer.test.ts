@@ -17,6 +17,8 @@ class TestWsClient {
       const msg = JSON.parse(data.toString()) as ServerMessage;
       if (msg.type === 'state:sync') {
         this.states.push(msg.state);
+      } else if (msg.type === 'live:tick' && this.latest) {
+        this.states.push({ ...this.latest, live: msg.live });
       } else if (msg.type === 'error') {
         this.errors.push({ code: msg.code, message: msg.message });
       }

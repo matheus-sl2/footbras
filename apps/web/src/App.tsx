@@ -54,6 +54,8 @@ export function App() {
       onMessage: (msg) => {
         if (msg.type === 'state:sync') {
           setRoom(msg.state);
+        } else if (msg.type === 'live:tick') {
+          setRoom((prev) => (prev ? { ...prev, live: msg.live } : prev));
         } else if (msg.type === 'error') {
           pushToast('error', msg.message);
           if (msg.code === 'UNAUTHORIZED' || msg.code === 'KICKED') {

@@ -338,12 +338,24 @@ function buildStateChampionships(world: WorldState, rng: Rng): void {
   }
 }
 
+const SOUTH_AMERICAN_COUNTRIES = new Set([
+  'AR',
+  'UY',
+  'CO',
+  'CL',
+  'PY',
+  'EC',
+  'PE',
+  'BO',
+  'VE',
+]);
+
 function buildContinentalCompetitions(world: WorldState, rng: Rng): void {
   const brSerieA = Object.values(world.clubs)
     .filter((c) => !c.isForeign && c.division === 'A')
     .sort((a, b) => b.reputation - a.reputation);
   const foreign = Object.values(world.clubs)
-    .filter((c) => Boolean(c.isForeign))
+    .filter((c) => Boolean(c.isForeign) && SOUTH_AMERICAN_COUNTRIES.has(c.country))
     .sort((a, b) => b.reputation - a.reputation);
 
   if (foreign.length < 16) return;

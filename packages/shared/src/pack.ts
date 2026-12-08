@@ -33,6 +33,7 @@ export interface PackForeignClubEntry {
   name: string;
   shortName: string;
   country: string;
+  leagueName?: string;
   primaryColor: string;
   secondaryColor: string;
   reputation: number;

@@ -31,9 +31,11 @@ export function loadDefaultPack(): ClubPackData {
       if (!check.valid || !check.pack) {
         throw new Error(`Pacote padrão inválido: ${check.errors.join(', ')}`);
       }
-      const saPath = resolve(dirname(candidate), 'south-america-clubs.json');
-      if (existsSync(saPath)) {
-        const saRaw = JSON.parse(readFileSync(saPath, 'utf-8')) as {
+      const foreignFullPath = resolve(dirname(candidate), 'foreign-leagues.json');
+      const saFallbackPath = resolve(dirname(candidate), 'south-america-clubs.json');
+      const foreignPath = existsSync(foreignFullPath) ? foreignFullPath : saFallbackPath;
+      if (existsSync(foreignPath)) {
+        const saRaw = JSON.parse(readFileSync(foreignPath, 'utf-8')) as {
           foreignClubs?: PackForeignClubEntry[];
         };
         if (Array.isArray(saRaw.foreignClubs)) {

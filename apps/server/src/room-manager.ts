@@ -757,14 +757,14 @@ export class RoomManager {
           room.live.pausedBy.push(managerId);
         }
         this.stopLiveTimer(room.code);
-        this.broadcastRoomState(room);
+        this.broadcastLiveTick(room);
         break;
       }
 
       case 'match:resume': {
         if (room.phase !== 'MATCHDAY_LIVE' || !room.live) return;
         room.live.pausedBy = room.live.pausedBy.filter((id) => id !== managerId);
-        this.broadcastRoomState(room);
+        this.broadcastLiveTick(room);
         if (room.live.pausedBy.length === 0 && !room.live.halftimePaused) {
           this.restartLiveTimer(room);
         }
@@ -775,7 +775,7 @@ export class RoomManager {
         if (!manager.isHost || room.phase !== 'MATCHDAY_LIVE' || !room.live) return;
         room.live.pausedBy = [];
         room.live.halftimePaused = false;
-        this.broadcastRoomState(room);
+        this.broadcastLiveTick(room);
         this.restartLiveTimer(room);
         break;
       }
@@ -788,7 +788,7 @@ export class RoomManager {
           room.live.halftimeReadyManagerIds.push(managerId);
         }
         this.checkHalftimeResume(room);
-        this.broadcastRoomState(room);
+        this.broadcastLiveTick(room);
         break;
       }
 
@@ -825,7 +825,7 @@ export class RoomManager {
         if (!res.ok) {
           return this.sendError(code, managerId, 'SUB_FAILED', res.reason);
         }
-        this.broadcastRoomState(room);
+        this.broadcastLiveTick(room);
         break;
       }
 
@@ -854,7 +854,7 @@ export class RoomManager {
           ? room.world.nationalTeams[managedId]
           : room.world.clubs[managedId];
         if (team) team.tactics = { ...msg.tactics };
-        this.broadcastRoomState(room);
+        this.broadcastLiveTick(room);
         break;
       }
 
@@ -1059,7 +1059,7 @@ export class RoomManager {
       return;
     }
 
-    this.broadcastRoomState(room);
+    this.broadcastLiveTick(room);
     if (!reachedHalftime) {
       this.restartLiveTimer(room);
     }
@@ -1196,6 +1196,21 @@ export class RoomManager {
       },
       live: room.live,
     };
+  }
+
+  private broadcastLiveTick(room: RoomState): void {
+    if (!room.live) return;
+    const roomSockets = this.sockets.get(room.code);
+    if (!roomSockets) return;
+    const payload = JSON.stringify({
+      type: 'live:tick',
+      live: room.live,
+    } satisfies ServerMessage);
+    for (const ws of roomSockets.values()) {
+      if (ws.readyState === 1) {
+        ws.send(payload);
+      }
+    }
   }
 
   private broadcastRoomState(room: RoomState): void {

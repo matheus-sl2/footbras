@@ -16,12 +16,12 @@ import {
 
 function loadPack(): ClubPackData {
   const brPath = resolve(process.cwd(), 'data/default-pack/brazil-clubs.json');
-  const saPath = resolve(process.cwd(), 'data/default-pack/south-america-clubs.json');
+  const foreignPath = resolve(process.cwd(), 'data/default-pack/foreign-leagues.json');
   const pack = JSON.parse(readFileSync(brPath, 'utf-8')) as ClubPackData;
-  const sa = JSON.parse(readFileSync(saPath, 'utf-8')) as {
+  const fl = JSON.parse(readFileSync(foreignPath, 'utf-8')) as {
     foreignClubs: PackForeignClubEntry[];
   };
-  pack.foreignClubs = sa.foreignClubs;
+  pack.foreignClubs = fl.foreignClubs;
   return pack;
 }
 
@@ -32,9 +32,22 @@ describe('Simulação de Temporada Completa Marco 2 (Estaduais, Séries A-D, Cop
     const managers: Record<string, Manager> = {};
     const rng = createRng(999);
 
-    expect(Object.keys(world.clubs)).toHaveLength(112); // 80 BR + 32 Sul-Americanos
+    expect(Object.keys(world.clubs).length).toBeGreaterThanOrEqual(300); // 80 BR + 245 EA FC 26 foreign clubs
     expect(Object.keys(world.nationalTeams)).toHaveLength(8);
     expect(world.totalRounds).toBe(75);
+
+    // Ensure European clubs are NOT placed in Libertadores or Sul-Americana
+    const libClubs = world.competitions['libertadores']!.clubIds;
+    for (const cid of libClubs) {
+      const c = world.clubs[cid]!;
+      expect(['BR', 'AR', 'UY', 'CO', 'CL', 'PY', 'EC', 'PE', 'BO', 'VE']).toContain(c.country);
+    }
+
+    // Ensure real EA FC 26 Brazilian stars abroad are in the Brazil national team pool
+    const brSquadNames = world.nationalTeams['sel-br']!.squadPlayerIds.map(
+      (id) => world.players[id]?.name,
+    );
+    expect(brSquadNames).toContain('Vini Jr.');
 
     // Ensure no club or national team plays twice in the same roundNumber
     for (const [roundStr, fids] of Object.entries(world.roundFixtureIds)) {

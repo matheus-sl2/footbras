@@ -174,7 +174,15 @@ export function finalizeRound(
     world.news = world.news.slice(0, 100);
   }
 
+  const playedIds = new Set<string>();
+  for (const m of matchList) {
+    if (!m.isNationalMatch) {
+      playedIds.add(m.home.clubId);
+      playedIds.add(m.away.clubId);
+    }
+  }
   for (const club of Object.values(world.clubs)) {
+    if (club.isForeign && !playedIds.has(club.id)) continue;
     ensureValidLineup(club, world, rng);
   }
   for (const nt of Object.values(world.nationalTeams)) {
@@ -327,6 +335,7 @@ export function advanceToNextSeason(
       const club = world.clubs[r.clubId];
       if (club) {
         club.division = lowerDiv;
+        club.leagueName = `Brasileirão Série ${lowerDiv}`;
         club.reputation = Math.max(35, club.reputation - 2);
       }
     }
@@ -334,6 +343,7 @@ export function advanceToNextSeason(
       const club = world.clubs[p.clubId];
       if (club) {
         club.division = upperDiv;
+        club.leagueName = `Brasileirão Série ${upperDiv}`;
         club.reputation = Math.min(98, club.reputation + 2);
       }
     }

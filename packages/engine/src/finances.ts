@@ -11,7 +11,10 @@ export function applyRoundFinances(
     return;
   }
 
+  const playedClubIds = new Set<string>();
   for (const match of clubMatches) {
+    playedClubIds.add(match.home.clubId);
+    playedClubIds.add(match.away.clubId);
     const home = world.clubs[match.home.clubId];
     if (!home) continue;
     home.cash += match.ticketRevenue;
@@ -19,6 +22,8 @@ export function applyRoundFinances(
   }
 
   for (const club of Object.values(world.clubs)) {
+    // Only charge round payroll on Brazilian clubs or foreign clubs that actually played this round
+    if (club.isForeign && !playedClubIds.has(club.id)) continue;
     const squad = getClubPlayers(club.id, world.players);
     const monthlyWages = squad.reduce((sum, p) => sum + p.salary, 0);
     // ~50 club rounds per season -> 20% of monthly payroll per club round

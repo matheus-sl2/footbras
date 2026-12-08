@@ -3,7 +3,6 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type {
   ClientMessage,
   ClientRoomState,
-  DivisionId,
   Player,
   Position,
 } from '@footbras/shared';
@@ -21,7 +20,15 @@ interface MarketTabProps {
 export function MarketTab({ room, onSend }: MarketTabProps) {
   const [search, setSearch] = useState('');
   const [posFilter, setPosFilter] = useState<Position | 'ALL'>('ALL');
-  const [originFilter, setOriginFilter] = useState<'ALL' | 'FREE' | 'LISTED' | DivisionId>('ALL');
+  const [originFilter, setOriginFilter] = useState<string>('ALL');
+
+  const foreignLeagues = useMemo(() => {
+    const set = new Set<string>();
+    for (const c of Object.values(room.world.clubs)) {
+      if (c.isForeign && c.leagueName) set.add(c.leagueName);
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [room.world.clubs]);
 
   const [modalPlayer, setModalPlayer] = useState<Player | null>(null);
   const [offerAmount, setOfferAmount] = useState<number>(0);
@@ -80,13 +87,30 @@ export function MarketTab({ room, onSend }: MarketTabProps) {
         if (originFilter === 'FREE') return p.clubId === null;
         if (originFilter === 'LISTED') return p.listedForSale;
         if (originFilter === 'ALL') return true;
+        if (originFilter === 'FOREIGN_ALL') {
+          const c = p.clubId ? room.world.clubs[p.clubId] : undefined;
+          return Boolean(c?.isForeign);
+        }
+        if (originFilter.startsWith('LEAGUE:')) {
+          const targetLeague = originFilter.slice('LEAGUE:'.length);
+          const c = p.clubId ? room.world.clubs[p.clubId] : undefined;
+          return c?.leagueName === targetLeague;
+        }
         const c = p.clubId ? room.world.clubs[p.clubId] : undefined;
-        return c?.division === originFilter;
+        return !c?.isForeign && c?.division === originFilter;
       })
       .filter((p) => {
         if (!q) return true;
-        const clubName = p.clubId ? room.world.clubs[p.clubId]?.name.toLowerCase() ?? '' : 'livre';
-        return p.name.toLowerCase().includes(q) || clubName.includes(q);
+        const c = p.clubId ? room.world.clubs[p.clubId] : undefined;
+        const clubName = c?.name.toLowerCase() ?? 'livre';
+        const leagueName = c?.leagueName?.toLowerCase() ?? '';
+        const nat = (p.nationality ?? 'BR').toLowerCase();
+        return (
+          p.name.toLowerCase().includes(q) ||
+          clubName.includes(q) ||
+          leagueName.includes(q) ||
+          nat === q
+        );
       })
       .sort((a, b) => b.strength - a.strength)
       .slice(0, 60);
@@ -276,8 +300,8 @@ export function MarketTab({ room, onSend }: MarketTabProps) {
               type="search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Buscar jogador ou clube..."
-              aria-label="Buscar jogador ou clube"
+              placeholder="Buscar jogador, clube, liga ou país (ex: Real Madrid, BR)..."
+              aria-label="Buscar jogador, clube, liga ou país"
               className="w-full min-h-[42px] rounded-xl border border-slate-700 bg-slate-950 pl-9 pr-3 text-sm text-white placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
             />
           </div>
@@ -300,16 +324,28 @@ export function MarketTab({ room, onSend }: MarketTabProps) {
             <select
               aria-label="Filtrar por origem"
               value={originFilter}
-              onChange={(e) => setOriginFilter(e.target.value as typeof originFilter)}
+              onChange={(e) => setOriginFilter(e.target.value)}
               className="min-h-[42px] rounded-xl border border-slate-700 bg-slate-950 px-3 text-xs font-bold text-white"
             >
-              <option value="ALL">Todos clubes</option>
+              <option value="ALL">Todos os clubes</option>
               <option value="FREE">Jogadores Livres</option>
               <option value="LISTED">À Venda</option>
-              <option value="A">Série A</option>
-              <option value="B">Série B</option>
-              <option value="C">Série C</option>
-              <option value="D">Série D</option>
+              <optgroup label="Brasil">
+                <option value="A">Brasileirão Série A</option>
+                <option value="B">Brasileirão Série B</option>
+                <option value="C">Brasileirão Série C</option>
+                <option value="D">Brasileirão Série D</option>
+              </optgroup>
+              {foreignLeagues.length > 0 && (
+                <optgroup label="Ligas Estrangeiras (EA FC 26)">
+                  <option value="FOREIGN_ALL">Todos Estrangeiros</option>
+                  {foreignLeagues.map((lg) => (
+                    <option key={lg} value={`LEAGUE:${lg}`}>
+                      {lg}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
             </select>
           </div>
         </div>
@@ -357,19 +393,26 @@ export function MarketTab({ room, onSend }: MarketTabProps) {
                         )}
                       </div>
                       <div className="text-[11px] text-slate-400">
-                        {p.traits.map((t) => TRAIT_LABELS[t]).join(' • ')}
+                        {p.nationality || 'BR'} • {p.traits.map((t) => TRAIT_LABELS[t]).join(' • ')}
                       </div>
                     </td>
                     <td className="py-2 px-3 text-xs">
                       {owner ? (
-                        <span className="text-slate-200 font-semibold">
-                          {owner.name}{' '}
-                          {isHumanOwner && (
-                            <span className="ml-1 rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] text-amber-300">
-                              Amigo
+                        <div>
+                          <span className="text-slate-200 font-semibold">
+                            {owner.name}{' '}
+                            {isHumanOwner && (
+                              <span className="ml-1 rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] text-amber-300">
+                                Amigo
+                              </span>
+                            )}
+                          </span>
+                          {owner.leagueName && (
+                            <span className="block text-[10px] text-slate-400">
+                              {owner.leagueName} ({owner.country})
                             </span>
                           )}
-                        </span>
+                        </div>
                       ) : (
                         <span className="text-emerald-400 font-bold">Sem Clube</span>
                       )}

@@ -71,6 +71,7 @@ export interface Club {
   state: string;
   country: string;
   isForeign?: boolean;
+  leagueName?: string;
   division: ClubLeagueTier;
   primaryColor: string;
   secondaryColor: string;

@@ -1,6 +1,7 @@
 import type {
   ClientRoomState,
   ClubTactics,
+  LiveSessionState,
   MatchSpeed,
 } from './types.js';
 
@@ -48,6 +49,7 @@ export type ClientMessage =
 export type ServerMessage =
   | { type: 'pong' }
   | { type: 'state:sync'; state: ClientRoomState }
+  | { type: 'live:tick'; live: LiveSessionState }
   | { type: 'error'; code: string; message: string }
   | {
       type: 'toast';
