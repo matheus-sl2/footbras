@@ -1,0 +1,343 @@
+import type {
+  DivisionId,
+  Manager,
+  MatchLiveState,
+  Player,
+  SeasonChampionRecord,
+  WorldState,
+} from '@footbras/shared';
+import {
+  advanceCupBracketIfStageCompleted,
+  buildSeasonSchedule,
+} from './calendar.js';
+import { applyRoundFinances } from './finances.js';
+import { autoPickLineup, ensureValidLineup, getClubPlayers } from './lineup.js';
+import { createMatchLiveState, stepMatchMinute } from './match-engine.js';
+import type { Rng } from './rng.js';
+import { computeDivisionStandings } from './standings.js';
+import { resolvePendingAIOffers, runAITransfers } from './transfers.js';
+
+export function startRoundLiveMatches(
+  world: WorldState,
+  rng: Rng,
+): Record<string, MatchLiveState> {
+  const fixtureIds = world.roundFixtureIds[world.currentRound] ?? [];
+  const matches: Record<string, MatchLiveState> = {};
+
+  for (const fid of fixtureIds) {
+    const fixture = world.fixtures[fid];
+    if (!fixture || fixture.played) continue;
+
+    const home = world.clubs[fixture.homeClubId];
+    const away = world.clubs[fixture.awayClubId];
+    if (!home || !away) continue;
+
+    ensureValidLineup(home, world, rng);
+    ensureValidLineup(away, world, rng);
+
+    matches[fid] = createMatchLiveState(fixture, home, away, world.players, rng);
+  }
+
+  return matches;
+}
+
+export function simulateFullRoundInstant(
+  world: WorldState,
+  managers: Record<string, Manager>,
+  rng: Rng,
+): Record<string, MatchLiveState> {
+  const matches = startRoundLiveMatches(world, rng);
+  const humanClubIds = new Set(
+    Object.values(managers)
+      .filter((m) => !m.aiTakeover && m.clubId)
+      .map((m) => m.clubId!),
+  );
+
+  for (const match of Object.values(matches)) {
+    const home = world.clubs[match.home.clubId]!;
+    const away = world.clubs[match.away.clubId]!;
+    const aiSides = {
+      home: !humanClubIds.has(home.id),
+      away: !humanClubIds.has(away.id),
+    };
+    while (!match.finished) {
+      stepMatchMinute(match, home, away, world.players, rng, aiSides);
+    }
+  }
+
+  finalizeRound(world, managers, matches, rng);
+  return matches;
+}
+
+export function finalizeRound(
+  world: WorldState,
+  managers: Record<string, Manager>,
+  completedMatches: Record<string, MatchLiveState>,
+  rng: Rng,
+): void {
+  const matchList = Object.values(completedMatches);
+
+  // Record results in fixtures and update confidence
+  for (const match of matchList) {
+    const fixture = world.fixtures[match.fixtureId];
+    if (!fixture) continue;
+
+    fixture.played = true;
+    fixture.homeGoals = match.homeGoals;
+    fixture.awayGoals = match.awayGoals;
+    fixture.penaltyShootout = match.penaltyShootout;
+    fixture.winnerClubId = match.winnerClubId ?? null;
+
+    const home = world.clubs[fixture.homeClubId];
+    const away = world.clubs[fixture.awayClubId];
+    if (home && away) {
+      if (match.homeGoals > match.awayGoals) {
+        home.boardConfidence = Math.min(100, home.boardConfidence + 2);
+        away.boardConfidence = Math.max(10, away.boardConfidence - 2);
+      } else if (match.awayGoals > match.homeGoals) {
+        away.boardConfidence = Math.min(100, away.boardConfidence + 3);
+        home.boardConfidence = Math.max(10, home.boardConfidence - 3);
+      }
+    }
+  }
+
+  // Recover suspensions/injuries & restore energy between rounds
+  for (const player of Object.values(world.players)) {
+    if (player.suspendedMatches > 0) {
+      player.suspendedMatches = Math.max(0, player.suspendedMatches - 1);
+    }
+    if (player.injuredMatches > 0) {
+      player.injuredMatches = Math.max(0, player.injuredMatches - 1);
+    }
+    player.energy = Math.min(100, player.energy + 32);
+  }
+
+  applyRoundFinances(world, matchList);
+  advanceCupBracketIfStageCompleted(world, world.currentRound, rng);
+
+  // Resolve queued AI / free agent transfer offers (Conflict C1)
+  resolvePendingAIOffers(world, rng);
+  runAITransfers(world, managers, rng);
+
+  // Keep news feed bounded
+  if (world.news.length > 80) {
+    world.news = world.news.slice(0, 80);
+  }
+
+  // Advance round pointer (skipping any empty cup slot if cup ended early)
+  let nextRound = world.currentRound + 1;
+  while (
+    nextRound <= world.totalRounds &&
+    (world.roundFixtureIds[nextRound]?.length ?? 0) === 0
+  ) {
+    nextRound++;
+  }
+
+  if (nextRound > world.totalRounds) {
+    world.seasonEnded = true;
+    world.currentRound = world.totalRounds;
+  } else {
+    world.currentRound = nextRound;
+  }
+
+  // Re-ensure valid lineups for human/AI clubs
+  for (const club of Object.values(world.clubs)) {
+    ensureValidLineup(club, world, rng);
+  }
+}
+
+export function advanceToNextSeason(
+  world: WorldState,
+  managers: Record<string, Manager>,
+  rng: Rng,
+): SeasonChampionRecord {
+  const standA = computeDivisionStandings(world, 'A');
+  const standB = computeDivisionStandings(world, 'B');
+  const standC = computeDivisionStandings(world, 'C');
+  const standD = computeDivisionStandings(world, 'D');
+
+  const cupFinal = Object.values(world.fixtures).find(
+    (f) =>
+      f.competitionId === 'copa-do-brasil' &&
+      f.cupStage === 'FINAL' &&
+      f.winnerClubId,
+  );
+
+  const champA = standA[0]?.clubId ?? '';
+  const champB = standB[0]?.clubId ?? '';
+  const champC = standC[0]?.clubId ?? '';
+  const champD = standD[0]?.clubId ?? '';
+  const champCup = cupFinal?.winnerClubId ?? '';
+
+  const record: SeasonChampionRecord = {
+    seasonYear: world.seasonYear,
+    serieA: world.clubs[champA]?.name ?? 'N/D',
+    serieB: world.clubs[champB]?.name ?? 'N/D',
+    serieC: world.clubs[champC]?.name ?? 'N/D',
+    serieD: world.clubs[champD]?.name ?? 'N/D',
+    copaDoBrasil: world.clubs[champCup]?.name ?? 'N/D',
+  };
+  world.championsHistory.unshift(record);
+
+  // Update manager titles & prestige
+  for (const manager of Object.values(managers)) {
+    if (!manager.clubId) continue;
+    if (
+      manager.clubId === champA ||
+      manager.clubId === champB ||
+      manager.clubId === champC ||
+      manager.clubId === champD ||
+      manager.clubId === champCup
+    ) {
+      manager.titlesWon += 1;
+      manager.prestige += 15;
+    }
+  }
+
+  // End-of-season prize money
+  const prizeBase: Record<DivisionId, number> = {
+    A: 18_000_000,
+    B: 6_000_000,
+    C: 2_500_000,
+    D: 1_200_000,
+  };
+  const standingsByDiv: Record<DivisionId, typeof standA> = {
+    A: standA,
+    B: standB,
+    C: standC,
+    D: standD,
+  };
+
+  for (const div of ['A', 'B', 'C', 'D'] as const) {
+    const table = standingsByDiv[div];
+    table.forEach((row, idx) => {
+      const club = world.clubs[row.clubId];
+      if (!club) return;
+      const factor = Math.max(0.2, 1 - idx * 0.045);
+      club.cash += Math.round(prizeBase[div] * factor);
+    });
+  }
+
+  // Promotion & Relegation (top 4 up, bottom 4 down)
+  const swapPromotionRelegation = (
+    upperTable: typeof standA,
+    upperDiv: DivisionId,
+    lowerTable: typeof standA,
+    lowerDiv: DivisionId,
+  ) => {
+    const relegated = upperTable.slice(-4);
+    const promoted = lowerTable.slice(0, 4);
+
+    for (const r of relegated) {
+      const club = world.clubs[r.clubId];
+      if (club) {
+        club.division = lowerDiv;
+        club.reputation = Math.max(35, club.reputation - 2);
+      }
+    }
+    for (const p of promoted) {
+      const club = world.clubs[p.clubId];
+      if (club) {
+        club.division = upperDiv;
+        club.reputation = Math.min(98, club.reputation + 2);
+      }
+    }
+  };
+
+  swapPromotionRelegation(standA, 'A', standB, 'B');
+  swapPromotionRelegation(standB, 'B', standC, 'C');
+  swapPromotionRelegation(standC, 'C', standD, 'D');
+
+  // Cancel any leftover pending offers and refund reservedFunds
+  for (const offer of Object.values(world.offers)) {
+    if (offer.status === 'PENDING') {
+      const buyer = world.clubs[offer.fromClubId];
+      if (buyer) {
+        buyer.reservedFunds = Math.max(0, buyer.reservedFunds - offer.amount);
+      }
+      offer.status = 'CANCELLED';
+      offer.resolutionNote = 'Expirada na virada da temporada.';
+    }
+  }
+
+  // Age players, evolve youth, retire veterans >= 38, reset season stats
+  const retiredIds: string[] = [];
+  for (const player of Object.values(world.players)) {
+    player.age += 1;
+    player.goalsSeason = 0;
+    player.assistsSeason = 0;
+    player.yellowCards = 0;
+    player.redCards = 0;
+    player.suspendedMatches = 0;
+    player.injuredMatches = 0;
+    player.energy = 100;
+
+    if (player.age >= 38) {
+      retiredIds.push(player.id);
+      continue;
+    }
+
+    if (player.age <= 23) {
+      player.strength = Math.min(96, player.strength + rng.int(0, 2));
+    } else if (player.age >= 32) {
+      player.strength = Math.max(40, player.strength - rng.int(1, 2));
+    }
+  }
+
+  for (const rid of retiredIds) {
+    const old = world.players[rid];
+    const clubId = old?.clubId ?? null;
+    delete world.players[rid];
+
+    if (clubId && world.clubs[clubId]) {
+      const club = world.clubs[clubId]!;
+      const youth: Player = {
+        id: `base-${world.seasonYear + 1}-${club.id}-${rng.int(1000, 9999)}`,
+        name: `${old?.name.split(' ')[0] ?? 'Lucas'} Júnior`,
+        clubId: club.id,
+        position: old?.position ?? 'MEI',
+        age: rng.int(17, 19),
+        strength: Math.max(45, Math.min(72, club.reputation - rng.int(14, 24))),
+        traits: ['VELOCIDADE'],
+        energy: 100,
+        morale: 80,
+        salary: 6000,
+        marketValue: 450_000,
+        yellowCards: 0,
+        redCards: 0,
+        suspendedMatches: 0,
+        injuredMatches: 0,
+        listedForSale: false,
+        goalsSeason: 0,
+        assistsSeason: 0,
+        isYouthAcademy: true,
+      };
+      world.players[youth.id] = youth;
+    }
+  }
+
+  world.seasonYear += 1;
+  buildSeasonSchedule(world, rng);
+
+  for (const club of Object.values(world.clubs)) {
+    if (getClubPlayers(club.id, world.players).length < 15) {
+      ensureValidLineup(club, world, rng);
+    } else {
+      const picked = autoPickLineup(club, world.players);
+      club.lineup = picked.lineup;
+      club.bench = picked.bench;
+    }
+    club.boardConfidence = 75;
+  }
+
+  world.news.unshift({
+    id: `news-new-season-${world.seasonYear}`,
+    round: 1,
+    seasonYear: world.seasonYear,
+    category: 'SEASON',
+    title: `Início da Temporada ${world.seasonYear}!`,
+    body: `Campeão anterior da Série A: ${record.serieA}. Copa do Brasil: ${record.copaDoBrasil}. Novos confrontos definidos!`,
+  });
+
+  return record;
+}

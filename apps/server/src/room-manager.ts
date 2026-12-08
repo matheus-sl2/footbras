@@ -1,0 +1,948 @@
+import type { WebSocket } from 'ws';
+import type {
+  ClientMessage,
+  ClientRoomState,
+  ClubPackData,
+  Manager,
+  MatchSpeed,
+  PublicManager,
+  RoomState,
+  ServerMessage,
+  TransferOffer,
+} from '@footbras/shared';
+import {
+  advanceToNextSeason,
+  applyLiveSubstitution,
+  applyLiveTactics,
+  autoPickLineup,
+  cancelTransferOffer,
+  createRng,
+  createWorldFromPack,
+  finalizeRound,
+  respondHumanTransferOffer,
+  startRoundLiveMatches,
+  stepMatchMinute,
+  submitTransferOffer,
+  validateLineupChange,
+} from '@footbras/engine';
+import {
+  generateRoomCode,
+  generateSessionToken,
+  hashPin,
+  verifyPin,
+} from './auth.js';
+import type { RoomRepository } from './storage/repository.js';
+
+interface SessionInfo {
+  code: string;
+  managerId: string;
+}
+
+const SPEED_RANK: Record<MatchSpeed, number> = {
+  1: 1,
+  2: 2,
+  4: 3,
+  INSTANT: 4,
+};
+
+const SPEED_INTERVAL_MS: Record<Exclude<MatchSpeed, 'INSTANT'>, number> = {
+  1: 600,
+  2: 280,
+  4: 120,
+};
+
+export class RoomManager {
+  private rooms = new Map<string, RoomState>();
+  private sessions = new Map<string, SessionInfo>();
+  private sockets = new Map<string, Map<string, WebSocket>>();
+  private liveTimers = new Map<string, NodeJS.Timeout>();
+  private postMatchReady = new Map<string, Set<string>>();
+
+  constructor(
+    private repo: RoomRepository,
+    private defaultPack: ClubPackData,
+  ) {}
+
+  async createRoom(params: {
+    roomName?: string;
+    hostName: string;
+    hostPin: string;
+    seed?: number;
+  }): Promise<{ code: string; managerId: string; token: string }> {
+    const cleanName = params.hostName.trim();
+    const cleanPin = params.hostPin.trim();
+    if (!cleanName || cleanPin.length < 4) {
+      throw new Error('Informe seu nome e um PIN de pelo menos 4 dígitos.');
+    }
+
+    let code = generateRoomCode();
+    while (this.rooms.has(code) || (await this.repo.exists(code))) {
+      code = generateRoomCode();
+    }
+
+    const seed = params.seed ?? Math.floor(Math.random() * 1_000_000) + 1;
+    const world = createWorldFromPack(this.defaultPack, seed, 2026);
+    const managerId = `mgr-1-${Date.now()}`;
+    const now = Date.now();
+
+    const host: Manager = {
+      id: managerId,
+      name: cleanName,
+      pinHash: hashPin(cleanPin, code),
+      clubId: null,
+      isHost: true,
+      connected: false,
+      ready: false,
+      aiTakeover: false,
+      preferredSpeed: 2,
+      prestige: 50,
+      titlesWon: 0,
+    };
+
+    const room: RoomState = {
+      code,
+      name: params.roomName?.trim() || `Liga ${cleanName}`,
+      phase: 'LOBBY',
+      createdAt: now,
+      updatedAt: now,
+      managers: { [managerId]: host },
+      world,
+      live: null,
+    };
+
+    this.rooms.set(code, room);
+    await this.repo.save(room);
+
+    const token = generateSessionToken();
+    this.sessions.set(token, { code, managerId });
+
+    return { code, managerId, token };
+  }
+
+  async getRoomSummary(code: string): Promise<{
+    code: string;
+    name: string;
+    phase: RoomState['phase'];
+    managers: Array<{ id: string; name: string; clubId: string | null }>;
+  } | null> {
+    const room = await this.getOrLoadRoom(code.toUpperCase());
+    if (!room) return null;
+    return {
+      code: room.code,
+      name: room.name,
+      phase: room.phase,
+      managers: Object.values(room.managers).map((m) => ({
+        id: m.id,
+        name: m.name,
+        clubId: m.clubId,
+      })),
+    };
+  }
+
+  async joinRoom(params: {
+    code: string;
+    managerName: string;
+    pin: string;
+  }): Promise<{ code: string; managerId: string; token: string }> {
+    const code = params.code.trim().toUpperCase();
+    const cleanName = params.managerName.trim();
+    const cleanPin = params.pin.trim();
+
+    if (!cleanName || cleanPin.length < 4) {
+      throw new Error('Informe seu nome e um PIN de pelo menos 4 dígitos.');
+    }
+
+    const room = await this.getOrLoadRoom(code);
+    if (!room) {
+      throw new Error('Sala não encontrada. Verifique o código.');
+    }
+
+    // Check if returning manager by name (case-insensitive)
+    const existing = Object.values(room.managers).find(
+      (m) => m.name.toLowerCase() === cleanName.toLowerCase(),
+    );
+
+    if (existing) {
+      if (!verifyPin(cleanPin, code, existing.pinHash)) {
+        throw new Error('PIN incorreto para esse técnico.');
+      }
+      // Conflict C8: issue fresh session token; previous socket will be replaced upon WS connect
+      const token = generateSessionToken();
+      this.sessions.set(token, { code, managerId: existing.id });
+      return { code, managerId: existing.id, token };
+    }
+
+    if (room.phase !== 'LOBBY') {
+      throw new Error(
+        'A temporada já começou. Entre usando o nome e PIN de um técnico já cadastrado na sala.',
+      );
+    }
+
+    if (Object.keys(room.managers).length >= 8) {
+      throw new Error('A sala atingiu o limite máximo de 8 técnicos.');
+    }
+
+    const managerId = `mgr-${Object.keys(room.managers).length + 1}-${Date.now()}`;
+    const newManager: Manager = {
+      id: managerId,
+      name: cleanName,
+      pinHash: hashPin(cleanPin, code),
+      clubId: null,
+      isHost: false,
+      connected: false,
+      ready: false,
+      aiTakeover: false,
+      preferredSpeed: 2,
+      prestige: 50,
+      titlesWon: 0,
+    };
+
+    room.managers[managerId] = newManager;
+    room.updatedAt = Date.now();
+    await this.repo.save(room);
+
+    const token = generateSessionToken();
+    this.sessions.set(token, { code, managerId });
+    this.broadcastRoomState(room);
+
+    return { code, managerId, token };
+  }
+
+  getSession(token: string): SessionInfo | undefined {
+    return this.sessions.get(token);
+  }
+
+  async attachSocket(token: string, ws: WebSocket): Promise<SessionInfo | null> {
+    const session = this.sessions.get(token);
+    if (!session) return null;
+
+    const room = await this.getOrLoadRoom(session.code);
+    if (!room) return null;
+
+    const manager = room.managers[session.managerId];
+    if (!manager) return null;
+
+    let roomSockets = this.sockets.get(room.code);
+    if (!roomSockets) {
+      roomSockets = new Map();
+      this.sockets.set(room.code, roomSockets);
+    }
+
+    // Conflict C8: close previous socket gently if manager opened another tab
+    const prevSocket = roomSockets.get(manager.id);
+    if (prevSocket && prevSocket !== ws && prevSocket.readyState === 1) {
+      this.sendToSocket(prevSocket, {
+        type: 'error',
+        code: 'SESSION_REPLACED',
+        message: 'Você entrou nesta sala em outra aba.',
+      });
+      prevSocket.close(4001, 'Session replaced');
+    }
+
+    roomSockets.set(manager.id, ws);
+    manager.connected = true;
+
+    // Ensure live speed reflects newly connected manager
+    if (room.phase === 'MATCHDAY_LIVE' && room.live) {
+      room.live.effectiveSpeed = this.computeEffectiveSpeed(room);
+      this.restartLiveTimer(room);
+    }
+
+    this.broadcastRoomState(room);
+    return session;
+  }
+
+  detachSocket(code: string, managerId: string, ws: WebSocket): void {
+    const roomSockets = this.sockets.get(code);
+    if (!roomSockets) return;
+    if (roomSockets.get(managerId) !== ws) return;
+
+    roomSockets.delete(managerId);
+    const room = this.rooms.get(code);
+    if (room && room.managers[managerId]) {
+      room.managers[managerId]!.connected = false;
+      this.broadcastRoomState(room);
+    }
+  }
+
+  async handleMessage(
+    code: string,
+    managerId: string,
+    msg: ClientMessage,
+  ): Promise<void> {
+    if (msg.type === 'ping') {
+      const ws = this.sockets.get(code)?.get(managerId);
+      if (ws) this.sendToSocket(ws, { type: 'pong' });
+      return;
+    }
+
+    const room = await this.getOrLoadRoom(code);
+    if (!room) return;
+    const manager = room.managers[managerId];
+    if (!manager) return;
+
+    switch (msg.type) {
+      case 'lobby:select_club': {
+        if (room.phase !== 'LOBBY') {
+          return this.sendError(code, managerId, 'INVALID_PHASE', 'Escolha de clube só ocorre no lobby.');
+        }
+        const club = room.world.clubs[msg.clubId];
+        if (!club) {
+          return this.sendError(code, managerId, 'CLUB_NOT_FOUND', 'Clube não encontrado.');
+        }
+        // Conflict C3: atomic server lock on clubId
+        const takenBy = Object.values(room.managers).find(
+          (m) => m.id !== managerId && m.clubId === msg.clubId,
+        );
+        if (takenBy) {
+          return this.sendError(
+            code,
+            managerId,
+            'CLUB_TAKEN',
+            `O clube ${club.name} já foi escolhido por ${takenBy.name}.`,
+          );
+        }
+        manager.clubId = msg.clubId;
+        await this.persistAndBroadcast(room);
+        break;
+      }
+
+      case 'lobby:start_game': {
+        if (!manager.isHost) {
+          return this.sendError(code, managerId, 'NOT_HOST', 'Apenas o criador da sala pode iniciar.');
+        }
+        if (room.phase !== 'LOBBY') return;
+        const missing = Object.values(room.managers).filter((m) => !m.clubId);
+        if (missing.length > 0) {
+          return this.sendError(
+            code,
+            managerId,
+            'MISSING_CLUB',
+            `Aguardando escolha de clube: ${missing.map((m) => m.name).join(', ')}.`,
+          );
+        }
+        room.phase = 'BETWEEN_ROUNDS';
+        for (const m of Object.values(room.managers)) {
+          m.ready = false;
+        }
+        await this.persistAndBroadcast(room);
+        break;
+      }
+
+      case 'club:update_lineup': {
+        if (!manager.clubId || room.phase !== 'BETWEEN_ROUNDS') return;
+        const club = room.world.clubs[manager.clubId];
+        if (!club) return;
+        const validation = validateLineupChange(
+          club,
+          room.world.players,
+          msg.lineup,
+          msg.bench,
+        );
+        if (!validation.ok) {
+          return this.sendError(code, managerId, 'INVALID_LINEUP', validation.reason);
+        }
+        club.lineup = [...msg.lineup];
+        club.bench = [...msg.bench];
+        manager.ready = false;
+        await this.persistAndBroadcast(room);
+        break;
+      }
+
+      case 'club:auto_lineup': {
+        if (!manager.clubId || room.phase !== 'BETWEEN_ROUNDS') return;
+        const club = room.world.clubs[manager.clubId];
+        if (!club) return;
+        const picked = autoPickLineup(club, room.world.players);
+        club.lineup = picked.lineup;
+        club.bench = picked.bench;
+        await this.persistAndBroadcast(room);
+        break;
+      }
+
+      case 'club:update_tactics': {
+        if (!manager.clubId || room.phase !== 'BETWEEN_ROUNDS') return;
+        const club = room.world.clubs[manager.clubId];
+        if (!club) return;
+        club.tactics = { ...msg.tactics };
+        await this.persistAndBroadcast(room);
+        break;
+      }
+
+      case 'club:set_ticket_price': {
+        if (!manager.clubId || room.phase !== 'BETWEEN_ROUNDS') return;
+        const club = room.world.clubs[manager.clubId];
+        if (!club) return;
+        club.ticketPrice = Math.max(10, Math.min(300, Math.round(msg.ticketPrice)));
+        await this.persistAndBroadcast(room);
+        break;
+      }
+
+      case 'transfer:make_offer': {
+        if (!manager.clubId || room.phase !== 'BETWEEN_ROUNDS') return;
+        const res = submitTransferOffer(room.world, room.managers, {
+          fromClubId: manager.clubId,
+          playerId: msg.playerId,
+          amount: msg.amount,
+          offeredSalary: msg.offeredSalary,
+        });
+        if (!res.ok) {
+          return this.sendError(code, managerId, 'OFFER_REJECTED', res.reason);
+        }
+
+        this.sendToast(
+          code,
+          managerId,
+          'success',
+          res.offer.targetType === 'HUMAN_CLUB'
+            ? 'Proposta enviada ao clube do seu amigo!'
+            : 'Proposta registrada! Será avaliada na virada da rodada.',
+        );
+
+        for (const uid of res.unreadyManagerIds) {
+          this.sendToast(
+            code,
+            uid,
+            'warning',
+            'Você recebeu uma proposta por um jogador seu! Seu "Pronto" foi desmarcado para você analisar.',
+          );
+        }
+
+        await this.persistAndBroadcast(room);
+        break;
+      }
+
+      case 'transfer:cancel_offer': {
+        if (!manager.clubId || room.phase !== 'BETWEEN_ROUNDS') return;
+        const res = cancelTransferOffer(room.world, msg.offerId, manager.clubId);
+        if (!res.ok) {
+          return this.sendError(code, managerId, 'CANCEL_FAILED', res.reason);
+        }
+        this.sendToast(code, managerId, 'info', 'Proposta cancelada e saldo liberado.');
+        await this.persistAndBroadcast(room);
+        break;
+      }
+
+      case 'transfer:respond_offer': {
+        if (!manager.clubId || room.phase !== 'BETWEEN_ROUNDS') return;
+        const res = respondHumanTransferOffer(
+          room.world,
+          room.managers,
+          msg.offerId,
+          manager.clubId,
+          msg.accept,
+        );
+        if (!res.ok) {
+          return this.sendError(code, managerId, 'RESPOND_FAILED', res.reason);
+        }
+        for (const cancelled of res.cancelledCompetingOffers) {
+          const otherMgr = Object.values(room.managers).find(
+            (m) => m.clubId === cancelled.fromClubId,
+          );
+          if (otherMgr) {
+            this.sendToast(
+              code,
+              otherMgr.id,
+              'warning',
+              cancelled.resolutionNote ?? 'Outro clube fechou a contratação antes.',
+            );
+          }
+        }
+        for (const uid of res.unreadyManagerIds) {
+          this.sendToast(
+            code,
+            uid,
+            'warning',
+            'Você vendeu um titular! Seu "Pronto" foi desmarcado para ajustar a escalação.',
+          );
+        }
+        await this.persistAndBroadcast(room);
+        break;
+      }
+
+      case 'transfer:toggle_list': {
+        if (!manager.clubId || room.phase !== 'BETWEEN_ROUNDS') return;
+        const player = room.world.players[msg.playerId];
+        if (!player || player.clubId !== manager.clubId) return;
+        player.listedForSale = msg.listed;
+        await this.persistAndBroadcast(room);
+        break;
+      }
+
+      case 'round:toggle_ready': {
+        if (room.phase !== 'BETWEEN_ROUNDS') return;
+        manager.ready = msg.ready;
+        if (this.areAllActiveManagersReady(room)) {
+          await this.startLiveMatchday(room);
+        } else {
+          await this.persistAndBroadcast(room);
+        }
+        break;
+      }
+
+      case 'round:force_advance': {
+        if (!manager.isHost || room.phase !== 'BETWEEN_ROUNDS') return;
+        await this.startLiveMatchday(room);
+        break;
+      }
+
+      case 'manager:set_ai_takeover': {
+        if (!manager.isHost) return;
+        const target = room.managers[msg.targetManagerId];
+        if (!target || target.isHost) return;
+        target.aiTakeover = msg.enabled;
+        if (msg.enabled) {
+          target.ready = true;
+        }
+        if (room.phase === 'BETWEEN_ROUNDS' && this.areAllActiveManagersReady(room)) {
+          await this.startLiveMatchday(room);
+          return;
+        }
+        if (room.phase === 'MATCHDAY_LIVE' && room.live) {
+          room.live.pausedBy = room.live.pausedBy.filter((id) => id !== target.id);
+          if (msg.enabled && !room.live.halftimeReadyManagerIds.includes(target.id)) {
+            room.live.halftimeReadyManagerIds.push(target.id);
+          }
+          this.checkHalftimeResume(room);
+          this.restartLiveTimer(room);
+        }
+        await this.persistAndBroadcast(room);
+        break;
+      }
+
+      case 'match:set_speed': {
+        manager.preferredSpeed = msg.speed;
+        if (room.phase === 'MATCHDAY_LIVE' && room.live) {
+          room.live.effectiveSpeed = this.computeEffectiveSpeed(room);
+          this.restartLiveTimer(room);
+        }
+        this.broadcastRoomState(room);
+        break;
+      }
+
+      case 'match:pause': {
+        if (room.phase !== 'MATCHDAY_LIVE' || !room.live) return;
+        if (!room.live.pausedBy.includes(managerId)) {
+          room.live.pausedBy.push(managerId);
+        }
+        this.stopLiveTimer(room.code);
+        this.broadcastRoomState(room);
+        break;
+      }
+
+      case 'match:resume': {
+        if (room.phase !== 'MATCHDAY_LIVE' || !room.live) return;
+        room.live.pausedBy = room.live.pausedBy.filter((id) => id !== managerId);
+        this.broadcastRoomState(room);
+        if (room.live.pausedBy.length === 0 && !room.live.halftimePaused) {
+          this.restartLiveTimer(room);
+        }
+        break;
+      }
+
+      case 'match:force_resume': {
+        if (!manager.isHost || room.phase !== 'MATCHDAY_LIVE' || !room.live) return;
+        room.live.pausedBy = [];
+        room.live.halftimePaused = false;
+        this.broadcastRoomState(room);
+        this.restartLiveTimer(room);
+        break;
+      }
+
+      case 'match:halftime_ready': {
+        if (room.phase !== 'MATCHDAY_LIVE' || !room.live || !room.live.halftimePaused) {
+          return;
+        }
+        if (!room.live.halftimeReadyManagerIds.includes(managerId)) {
+          room.live.halftimeReadyManagerIds.push(managerId);
+        }
+        this.checkHalftimeResume(room);
+        this.broadcastRoomState(room);
+        break;
+      }
+
+      case 'match:substitute': {
+        if (room.phase !== 'MATCHDAY_LIVE' || !room.live || !manager.clubId) return;
+        const match = room.live.matches[msg.fixtureId];
+        if (!match) return;
+        const side =
+          match.home.clubId === manager.clubId
+            ? 'home'
+            : match.away.clubId === manager.clubId
+              ? 'away'
+              : null;
+        if (!side) return;
+
+        const club = room.world.clubs[manager.clubId]!;
+        const res = applyLiveSubstitution(
+          match,
+          side,
+          msg.outPlayerId,
+          msg.inPlayerId,
+          club.name,
+          room.world.players,
+        );
+        if (!res.ok) {
+          return this.sendError(code, managerId, 'SUB_FAILED', res.reason);
+        }
+        this.broadcastRoomState(room);
+        break;
+      }
+
+      case 'match:change_tactics': {
+        if (room.phase !== 'MATCHDAY_LIVE' || !room.live || !manager.clubId) return;
+        const match = room.live.matches[msg.fixtureId];
+        if (!match) return;
+        const side =
+          match.home.clubId === manager.clubId
+            ? 'home'
+            : match.away.clubId === manager.clubId
+              ? 'away'
+              : null;
+        if (!side) return;
+
+        const res = applyLiveTactics(match, side, msg.tactics);
+        if (!res.ok) {
+          return this.sendError(code, managerId, 'TACTICS_FAILED', res.reason);
+        }
+        // Persist tactics preference onto club too
+        const club = room.world.clubs[manager.clubId];
+        if (club) club.tactics = { ...msg.tactics };
+        this.broadcastRoomState(room);
+        break;
+      }
+
+      case 'round:continue_after_match': {
+        if (room.phase !== 'POST_MATCH') return;
+        if (room.world.seasonEnded) return;
+
+        let readySet = this.postMatchReady.get(room.code);
+        if (!readySet) {
+          readySet = new Set();
+          this.postMatchReady.set(room.code, readySet);
+        }
+        readySet.add(managerId);
+
+        const activeManagers = Object.values(room.managers).filter(
+          (m) => !m.aiTakeover && m.connected,
+        );
+        const everyoneReady =
+          manager.isHost ||
+          activeManagers.every((m) => readySet!.has(m.id));
+
+        if (everyoneReady) {
+          this.postMatchReady.delete(room.code);
+          room.live = null;
+          room.phase = 'BETWEEN_ROUNDS';
+          for (const m of Object.values(room.managers)) {
+            m.ready = false;
+          }
+          await this.persistAndBroadcast(room);
+        } else {
+          this.sendToast(
+            code,
+            managerId,
+            'info',
+            'Aguardando os outros técnicos ou o criador da sala continuar.',
+          );
+        }
+        break;
+      }
+
+      case 'season:advance': {
+        if (!manager.isHost || room.phase !== 'POST_MATCH' || !room.world.seasonEnded) {
+          return;
+        }
+        const rng = createRng(room.world.seed + room.world.seasonYear * 997);
+        const record = advanceToNextSeason(room.world, room.managers, rng);
+        room.live = null;
+        room.phase = 'BETWEEN_ROUNDS';
+        for (const m of Object.values(room.managers)) {
+          m.ready = false;
+        }
+        this.postMatchReady.delete(room.code);
+        await this.persistAndBroadcast(room);
+        for (const m of Object.values(room.managers)) {
+          this.sendToast(
+            code,
+            m.id,
+            'success',
+            `Temporada ${record.seasonYear + 1} iniciada! Campeão Série A: ${record.serieA}`,
+          );
+        }
+        break;
+      }
+    }
+  }
+
+  private areAllActiveManagersReady(room: RoomState): boolean {
+    const active = Object.values(room.managers).filter((m) => !m.aiTakeover);
+    if (active.length === 0) return true;
+    return active.every((m) => m.ready);
+  }
+
+  private computeEffectiveSpeed(room: RoomState): MatchSpeed {
+    const activeConnected = Object.values(room.managers).filter(
+      (m) => !m.aiTakeover && m.connected,
+    );
+    const pool =
+      activeConnected.length > 0
+        ? activeConnected
+        : Object.values(room.managers).filter((m) => !m.aiTakeover);
+    if (pool.length === 0) return 2;
+
+    let minSpeed: MatchSpeed = 'INSTANT';
+    for (const m of pool) {
+      if (SPEED_RANK[m.preferredSpeed] < SPEED_RANK[minSpeed]) {
+        minSpeed = m.preferredSpeed;
+      }
+    }
+    return minSpeed;
+  }
+
+  private async startLiveMatchday(room: RoomState): Promise<void> {
+    const rng = createRng(
+      room.world.seed + room.world.seasonYear * 101 + room.world.currentRound * 37,
+    );
+    const matches = startRoundLiveMatches(room.world, rng);
+    room.phase = 'MATCHDAY_LIVE';
+    room.live = {
+      matches,
+      pausedBy: [],
+      halftimePaused: false,
+      halftimeReadyManagerIds: [],
+      effectiveSpeed: this.computeEffectiveSpeed(room),
+    };
+    for (const m of Object.values(room.managers)) {
+      m.ready = false;
+    }
+
+    await this.persistAndBroadcast(room);
+    this.restartLiveTimer(room);
+  }
+
+  private stopLiveTimer(code: string): void {
+    const timer = this.liveTimers.get(code);
+    if (timer) {
+      clearTimeout(timer);
+      this.liveTimers.delete(code);
+    }
+  }
+
+  private restartLiveTimer(room: RoomState): void {
+    this.stopLiveTimer(room.code);
+    if (room.phase !== 'MATCHDAY_LIVE' || !room.live) return;
+    if (room.live.pausedBy.length > 0 || room.live.halftimePaused) return;
+
+    const speed = room.live.effectiveSpeed;
+    const delay = speed === 'INSTANT' ? 20 : SPEED_INTERVAL_MS[speed];
+
+    const timer = setTimeout(() => {
+      void this.tickLiveRoom(room.code);
+    }, delay);
+    this.liveTimers.set(room.code, timer);
+  }
+
+  private async tickLiveRoom(code: string): Promise<void> {
+    const room = this.rooms.get(code);
+    if (!room || room.phase !== 'MATCHDAY_LIVE' || !room.live) return;
+    if (room.live.pausedBy.length > 0 || room.live.halftimePaused) return;
+
+    const rng = createRng(
+      room.world.seed +
+        room.world.seasonYear * 1009 +
+        room.world.currentRound * 73 +
+        (Object.values(room.live.matches)[0]?.minute ?? 0) * 13,
+    );
+
+    const humanClubIds = new Set(
+      Object.values(room.managers)
+        .filter((m) => !m.aiTakeover && m.clubId)
+        .map((m) => m.clubId!),
+    );
+
+    const isInstant = room.live.effectiveSpeed === 'INSTANT';
+    const steps = isInstant ? 90 : 1;
+    let reachedHalftime = false;
+
+    for (let s = 0; s < steps; s++) {
+      let anyUnfinished = false;
+      for (const match of Object.values(room.live.matches)) {
+        if (match.finished) continue;
+        anyUnfinished = true;
+        const home = room.world.clubs[match.home.clubId]!;
+        const away = room.world.clubs[match.away.clubId]!;
+        stepMatchMinute(match, home, away, room.world.players, rng, {
+          home: !humanClubIds.has(home.id),
+          away: !humanClubIds.has(away.id),
+        });
+      }
+
+      if (!anyUnfinished) break;
+
+      const sample = Object.values(room.live.matches)[0];
+      if (!isInstant && sample && sample.minute === 45) {
+        const activeManagers = Object.values(room.managers).filter(
+          (m) => !m.aiTakeover && m.connected,
+        );
+        if (activeManagers.length > 0) {
+          room.live.halftimePaused = true;
+          room.live.halftimeReadyManagerIds = [];
+          reachedHalftime = true;
+          break;
+        }
+      }
+    }
+
+    const allFinished = Object.values(room.live.matches).every((m) => m.finished);
+    if (allFinished) {
+      finalizeRound(room.world, room.managers, room.live.matches, rng);
+      room.phase = 'POST_MATCH';
+      this.stopLiveTimer(room.code);
+      await this.persistAndBroadcast(room);
+      return;
+    }
+
+    this.broadcastRoomState(room);
+    if (!reachedHalftime) {
+      this.restartLiveTimer(room);
+    }
+  }
+
+  private checkHalftimeResume(room: RoomState): void {
+    if (!room.live || !room.live.halftimePaused) return;
+    const active = Object.values(room.managers).filter(
+      (m) => !m.aiTakeover && m.connected,
+    );
+    const allReady = active.every((m) =>
+      room.live!.halftimeReadyManagerIds.includes(m.id),
+    );
+    if (allReady) {
+      room.live.halftimePaused = false;
+      this.restartLiveTimer(room);
+    }
+  }
+
+  private async getOrLoadRoom(code: string): Promise<RoomState | null> {
+    const cached = this.rooms.get(code);
+    if (cached) return cached;
+    const loaded = await this.repo.load(code);
+    if (!loaded) return null;
+
+    // Reset transient connection states after server cold-start/restart
+    for (const m of Object.values(loaded.managers)) {
+      m.connected = false;
+    }
+    if (loaded.phase === 'MATCHDAY_LIVE') {
+      // If server restarted mid-match, pause safely so players can resume
+      loaded.live ??= null;
+      if (loaded.live) {
+        loaded.live.halftimePaused = false;
+      }
+    }
+    this.rooms.set(code, loaded);
+    return loaded;
+  }
+
+  private async persistAndBroadcast(room: RoomState): Promise<void> {
+    room.updatedAt = Date.now();
+    await this.repo.save(room);
+    this.broadcastRoomState(room);
+  }
+
+  buildClientRoomState(room: RoomState, viewerManagerId: string): ClientRoomState {
+    const viewerClubId = room.managers[viewerManagerId]?.clubId ?? null;
+    const publicManagers: Record<string, PublicManager> = {};
+    for (const [id, m] of Object.entries(room.managers)) {
+      const { pinHash: _pin, ...rest } = m;
+      publicManagers[id] = rest;
+    }
+
+    // Conflict C1 privacy: hide pending AI/FREE_AGENT offers made by other managers
+    const visibleOffers: Record<string, TransferOffer> = {};
+    for (const [id, offer] of Object.entries(room.world.offers)) {
+      const isOwn = viewerClubId && offer.fromClubId === viewerClubId;
+      const isTargetToViewer =
+        viewerClubId &&
+        offer.toClubId === viewerClubId &&
+        offer.targetType === 'HUMAN_CLUB';
+      const isResolved = offer.status !== 'PENDING';
+      if (isOwn || isTargetToViewer || isResolved) {
+        visibleOffers[id] = offer;
+      }
+    }
+
+    return {
+      code: room.code,
+      name: room.name,
+      phase: room.phase,
+      viewerManagerId,
+      managers: publicManagers,
+      world: {
+        seasonYear: room.world.seasonYear,
+        currentRound: room.world.currentRound,
+        totalRounds: room.world.totalRounds,
+        seasonEnded: room.world.seasonEnded,
+        clubs: room.world.clubs,
+        players: room.world.players,
+        competitions: room.world.competitions,
+        fixtures: room.world.fixtures,
+        roundFixtureIds: room.world.roundFixtureIds,
+        offers: visibleOffers,
+        news: room.world.news,
+        championsHistory: room.world.championsHistory,
+      },
+      live: room.live,
+    };
+  }
+
+  private broadcastRoomState(room: RoomState): void {
+    const roomSockets = this.sockets.get(room.code);
+    if (!roomSockets) return;
+    for (const [mgrId, ws] of roomSockets.entries()) {
+      if (ws.readyState === 1) {
+        this.sendToSocket(ws, {
+          type: 'state:sync',
+          state: this.buildClientRoomState(room, mgrId),
+        });
+      }
+    }
+  }
+
+  private sendError(
+    code: string,
+    managerId: string,
+    errCode: string,
+    message: string,
+  ): void {
+    const ws = this.sockets.get(code)?.get(managerId);
+    if (ws) {
+      this.sendToSocket(ws, { type: 'error', code: errCode, message });
+    }
+  }
+
+  private sendToast(
+    code: string,
+    managerId: string,
+    level: 'info' | 'success' | 'warning',
+    message: string,
+  ): void {
+    const ws = this.sockets.get(code)?.get(managerId);
+    if (ws) {
+      this.sendToSocket(ws, { type: 'toast', level, message });
+    }
+  }
+
+  private sendToSocket(ws: WebSocket, msg: ServerMessage): void {
+    if (ws.readyState === 1) {
+      ws.send(JSON.stringify(msg));
+    }
+  }
+
+  closeAll(): void {
+    for (const timer of this.liveTimers.values()) {
+      clearTimeout(timer);
+    }
+    this.liveTimers.clear();
+  }
+}

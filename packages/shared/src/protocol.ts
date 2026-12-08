@@ -1,0 +1,49 @@
+import type {
+  ClientRoomState,
+  ClubTactics,
+  MatchSpeed,
+} from './types.js';
+
+export type ClientMessage =
+  | { type: 'ping' }
+  | { type: 'lobby:select_club'; clubId: string }
+  | { type: 'lobby:start_game' }
+  | { type: 'club:update_lineup'; lineup: string[]; bench: string[] }
+  | { type: 'club:auto_lineup' }
+  | { type: 'club:update_tactics'; tactics: ClubTactics }
+  | { type: 'club:set_ticket_price'; ticketPrice: number }
+  | { type: 'transfer:make_offer'; playerId: string; amount: number; offeredSalary: number }
+  | { type: 'transfer:cancel_offer'; offerId: string }
+  | { type: 'transfer:respond_offer'; offerId: string; accept: boolean }
+  | { type: 'transfer:toggle_list'; playerId: string; listed: boolean }
+  | { type: 'round:toggle_ready'; ready: boolean }
+  | { type: 'round:force_advance' }
+  | { type: 'manager:set_ai_takeover'; targetManagerId: string; enabled: boolean }
+  | { type: 'match:set_speed'; speed: MatchSpeed }
+  | { type: 'match:pause' }
+  | { type: 'match:resume' }
+  | { type: 'match:force_resume' }
+  | { type: 'match:halftime_ready' }
+  | {
+      type: 'match:substitute';
+      fixtureId: string;
+      outPlayerId: string;
+      inPlayerId: string;
+    }
+  | {
+      type: 'match:change_tactics';
+      fixtureId: string;
+      tactics: ClubTactics;
+    }
+  | { type: 'round:continue_after_match' }
+  | { type: 'season:advance' };
+
+export type ServerMessage =
+  | { type: 'pong' }
+  | { type: 'state:sync'; state: ClientRoomState }
+  | { type: 'error'; code: string; message: string }
+  | {
+      type: 'toast';
+      level: 'info' | 'success' | 'warning';
+      message: string;
+    };

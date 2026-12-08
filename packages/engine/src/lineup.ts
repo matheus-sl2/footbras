@@ -1,0 +1,305 @@
+import type {
+  Club,
+  Formation,
+  Player,
+  Position,
+  Trait,
+  WorldState,
+} from '@footbras/shared';
+import type { Rng } from './rng.js';
+
+export interface FormationSlotCounts {
+  GOL: number;
+  LAT: number;
+  ZAG: number;
+  MEI: number;
+  ATA: number;
+}
+
+export const FORMATION_SLOTS: Record<Formation, FormationSlotCounts> = {
+  '4-4-2': { GOL: 1, LAT: 2, ZAG: 2, MEI: 4, ATA: 2 },
+  '4-3-3': { GOL: 1, LAT: 2, ZAG: 2, MEI: 3, ATA: 3 },
+  '3-5-2': { GOL: 1, LAT: 0, ZAG: 3, MEI: 5, ATA: 2 },
+  '4-5-1': { GOL: 1, LAT: 2, ZAG: 2, MEI: 5, ATA: 1 },
+  '5-3-2': { GOL: 1, LAT: 2, ZAG: 3, MEI: 3, ATA: 2 },
+  '4-2-3-1': { GOL: 1, LAT: 2, ZAG: 2, MEI: 5, ATA: 1 },
+};
+
+export function isPlayerAvailable(player: Player): boolean {
+  return player.suspendedMatches === 0 && player.injuredMatches === 0;
+}
+
+export function getClubPlayers(
+  clubId: string,
+  players: Record<string, Player>,
+): Player[] {
+  return Object.values(players).filter((p) => p.clubId === clubId);
+}
+
+function playerScore(player: Player): number {
+  return player.strength * (0.65 + 0.35 * (player.energy / 100));
+}
+
+export function autoPickLineup(
+  club: Club,
+  players: Record<string, Player>,
+): { lineup: string[]; bench: string[] } {
+  const squad = getClubPlayers(club.id, players).filter(isPlayerAvailable);
+  const slots = FORMATION_SLOTS[club.tactics.formation];
+  const selected = new Set<string>();
+  const lineup: string[] = [];
+
+  const pickByPosition = (pos: Position, count: number) => {
+    const candidates = squad
+      .filter((p) => p.position === pos && !selected.has(p.id))
+      .sort((a, b) => playerScore(b) - playerScore(a));
+    for (let i = 0; i < count && i < candidates.length; i++) {
+      const p = candidates[i]!;
+      selected.add(p.id);
+      lineup.push(p.id);
+    }
+  };
+
+  pickByPosition('GOL', slots.GOL);
+  pickByPosition('ZAG', slots.ZAG);
+  pickByPosition('LAT', slots.LAT);
+  pickByPosition('MEI', slots.MEI);
+  pickByPosition('ATA', slots.ATA);
+
+  // Fill any remaining starter slots if a position lacked enough available players
+  if (lineup.length < 11) {
+    const remaining = squad
+      .filter((p) => !selected.has(p.id) && p.position !== 'GOL')
+      .sort((a, b) => playerScore(b) - playerScore(a));
+    for (const p of remaining) {
+      if (lineup.length >= 11) break;
+      selected.add(p.id);
+      lineup.push(p.id);
+    }
+  }
+
+  // Last resort if still < 11 (e.g. spare GK outfield)
+  if (lineup.length < 11) {
+    const remaining = squad
+      .filter((p) => !selected.has(p.id))
+      .sort((a, b) => playerScore(b) - playerScore(a));
+    for (const p of remaining) {
+      if (lineup.length >= 11) break;
+      selected.add(p.id);
+      lineup.push(p.id);
+    }
+  }
+
+  const benchCandidates = squad
+    .filter((p) => !selected.has(p.id))
+    .sort((a, b) => {
+      // Ensure at least 1 reserve GK at the top if available
+      if (a.position === 'GOL' && b.position !== 'GOL') return -1;
+      if (b.position === 'GOL' && a.position !== 'GOL') return 1;
+      return playerScore(b) - playerScore(a);
+    });
+
+  const bench = benchCandidates.slice(0, 7).map((p) => p.id);
+  return { lineup, bench };
+}
+
+const YOUTH_FIRST_NAMES = [
+  'Lucas',
+  'Gabriel',
+  'Mateus',
+  'Rafael',
+  'Cauã',
+  'Enzo',
+  'Pedro',
+  'Guilherme',
+  'Vitor',
+  'Thiago',
+];
+
+const YOUTH_LAST_NAMES = [
+  'Silva',
+  'Santos',
+  'Oliveira',
+  'Pereira',
+  'Costa',
+  'Souza',
+  'Almeida',
+  'Ferreira',
+  'Lima',
+  'Rocha',
+];
+
+function createEmergencyYouthPlayer(
+  club: Club,
+  position: Position,
+  rng: Rng,
+  suffix: number,
+): Player {
+  const baseStrength =
+    club.division === 'A'
+      ? 58
+      : club.division === 'B'
+        ? 53
+        : club.division === 'C'
+          ? 48
+          : 44;
+  const strength = Math.max(40, Math.min(64, baseStrength + rng.int(-3, 4)));
+  const trait: Trait = position === 'GOL' ? 'DEFESA' : 'VELOCIDADE';
+  const salary = Math.round((strength * 450) / 100) * 100;
+  const marketValue = strength * 12000;
+
+  return {
+    id: `youth-${club.id}-${Date.now()}-${suffix}-${rng.int(100, 999)}`,
+    name: `${rng.pick(YOUTH_FIRST_NAMES)} ${rng.pick(YOUTH_LAST_NAMES)}`,
+    clubId: club.id,
+    position,
+    age: rng.int(17, 19),
+    strength,
+    traits: [trait],
+    energy: 100,
+    morale: 75,
+    salary,
+    marketValue,
+    yellowCards: 0,
+    redCards: 0,
+    suspendedMatches: 0,
+    injuredMatches: 0,
+    listedForSale: false,
+    goalsSeason: 0,
+    assistsSeason: 0,
+    isYouthAcademy: true,
+  };
+}
+
+export function ensureValidLineup(
+  club: Club,
+  world: WorldState,
+  rng: Rng,
+): { promotedYouthCount: number } {
+  let promotedYouthCount = 0;
+  const squad = getClubPlayers(club.id, world.players);
+  const available = squad.filter(isPlayerAvailable);
+  const hasAvailableGk = available.some((p) => p.position === 'GOL');
+
+  if (!hasAvailableGk) {
+    const youthGk = createEmergencyYouthPlayer(
+      club,
+      'GOL',
+      rng,
+      promotedYouthCount++,
+    );
+    world.players[youthGk.id] = youthGk;
+    available.push(youthGk);
+  }
+
+  while (available.length < 11) {
+    const posOrder: Position[] = ['ZAG', 'LAT', 'MEI', 'ATA'];
+    const pos = posOrder[available.length % posOrder.length]!;
+    const youth = createEmergencyYouthPlayer(
+      club,
+      pos,
+      rng,
+      promotedYouthCount++,
+    );
+    world.players[youth.id] = youth;
+    available.push(youth);
+  }
+
+  // Keep valid existing lineup if complete, otherwise auto-pick
+  const validExistingLineup = club.lineup.filter((id) => {
+    const p = world.players[id];
+    return p && p.clubId === club.id && isPlayerAvailable(p);
+  });
+
+  const validExistingBench = club.bench.filter((id) => {
+    const p = world.players[id];
+    return (
+      p &&
+      p.clubId === club.id &&
+      isPlayerAvailable(p) &&
+      !validExistingLineup.includes(id)
+    );
+  });
+
+  const hasLineupGk = validExistingLineup.some(
+    (id) => world.players[id]?.position === 'GOL',
+  );
+
+  if (validExistingLineup.length === 11 && hasLineupGk) {
+    club.lineup = validExistingLineup;
+    club.bench = validExistingBench.slice(0, 7);
+  } else {
+    const auto = autoPickLineup(club, world.players);
+    club.lineup = auto.lineup;
+    club.bench = auto.bench;
+  }
+
+  return { promotedYouthCount };
+}
+
+export function validateLineupChange(
+  club: Club,
+  players: Record<string, Player>,
+  lineup: string[],
+  bench: string[],
+): { ok: true } | { ok: false; reason: string } {
+  if (lineup.length !== 11) {
+    return {
+      ok: false,
+      reason: `A escalação titular precisa ter exatamente 11 jogadores (enviados: ${lineup.length}).`,
+    };
+  }
+  if (bench.length > 7) {
+    return {
+      ok: false,
+      reason: 'O banco de reservas comporta no máximo 7 jogadores.',
+    };
+  }
+
+  const seen = new Set<string>();
+  let gkCount = 0;
+
+  for (const id of lineup) {
+    if (seen.has(id)) {
+      return { ok: false, reason: 'Há jogador duplicado na escalação.' };
+    }
+    seen.add(id);
+    const p = players[id];
+    if (!p || p.clubId !== club.id) {
+      return { ok: false, reason: 'Jogador não pertence ao clube.' };
+    }
+    if (!isPlayerAvailable(p)) {
+      return {
+        ok: false,
+        reason: `${p.name} está suspenso ou lesionado e não pode ser escalado.`,
+      };
+    }
+    if (p.position === 'GOL') gkCount++;
+  }
+
+  if (gkCount < 1) {
+    return {
+      ok: false,
+      reason: 'É obrigatório escalar pelo menos 1 goleiro entre os titulares.',
+    };
+  }
+
+  for (const id of bench) {
+    if (seen.has(id)) {
+      return { ok: false, reason: 'Jogador não pode estar titular e reserva ao mesmo tempo.' };
+    }
+    seen.add(id);
+    const p = players[id];
+    if (!p || p.clubId !== club.id) {
+      return { ok: false, reason: 'Reserva não pertence ao clube.' };
+    }
+    if (!isPlayerAvailable(p)) {
+      return {
+        ok: false,
+        reason: `${p.name} está suspenso ou lesionado e não pode ir para o banco.`,
+      };
+    }
+  }
+
+  return { ok: true };
+}

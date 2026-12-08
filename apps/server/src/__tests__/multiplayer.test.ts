@@ -1,0 +1,251 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import WebSocket from 'ws';
+import type { ClientRoomState, ServerMessage } from '@footbras/shared';
+import { createFootbrasServer } from '../server.js';
+
+class TestWsClient {
+  ws: WebSocket;
+  states: ClientRoomState[] = [];
+  errors: Array<{ code: string; message: string }> = [];
+
+  constructor(url: string) {
+    this.ws = new WebSocket(url);
+    this.ws.on('message', (data) => {
+      const msg = JSON.parse(data.toString()) as ServerMessage;
+      if (msg.type === 'state:sync') {
+        this.states.push(msg.state);
+      } else if (msg.type === 'error') {
+        this.errors.push({ code: msg.code, message: msg.message });
+      }
+    });
+  }
+
+  get latest(): ClientRoomState | undefined {
+    return this.states[this.states.length - 1];
+  }
+
+  async waitFor(
+    predicate: (s: ClientRoomState) => boolean,
+    timeoutMs = 8000,
+  ): Promise<ClientRoomState> {
+    const start = Date.now();
+    while (Date.now() - start < timeoutMs) {
+      if (this.latest && predicate(this.latest)) {
+        return this.latest;
+      }
+      await new Promise((r) => setTimeout(r, 25));
+    }
+    throw new Error('Timeout waiting for WS state condition');
+  }
+
+  async waitForError(code: string, timeoutMs = 4000): Promise<void> {
+    const start = Date.now();
+    while (Date.now() - start < timeoutMs) {
+      if (this.errors.some((e) => e.code === code)) return;
+      await new Promise((r) => setTimeout(r, 25));
+    }
+    throw new Error(`Timeout waiting for error ${code}`);
+  }
+
+  send(payload: unknown): void {
+    this.ws.send(JSON.stringify(payload));
+  }
+
+  close(): void {
+    this.ws.close();
+  }
+}
+
+describe('Integração Multiplayer WebSocket + Persistência SQLite', () => {
+  const tempDirs: string[] = [];
+
+  afterEach(() => {
+    for (const dir of tempDirs) {
+      rmSync(dir, { recursive: true, force: true });
+    }
+    tempDirs.length = 0;
+  });
+
+  it('cobre Lobby (C3), sigilo de oferta (C1), Pronto (C7), pausa dupla (C4) e reconexão PIN (C8)', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'footbras-test-'));
+    tempDirs.push(dir);
+    const dbPath = join(dir, 'test.sqlite');
+
+    const { app } = await createFootbrasServer({ sqlitePath: dbPath });
+    let closedApp1 = false;
+    let app2ToClose: Awaited<ReturnType<typeof createFootbrasServer>>['app'] | null = null;
+    const clients: TestWsClient[] = [];
+
+    try {
+      const address = await app.listen({ port: 0, host: '127.0.0.1' });
+      const baseHttp = address;
+      const baseWs = address.replace('http://', 'ws://');
+
+      // 1. Create room & join second friend
+      const createRes = await fetch(`${baseHttp}/api/rooms`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          roomName: 'Liga Teste',
+          hostName: 'Matheus',
+          hostPin: '1234',
+          seed: 555,
+        }),
+      });
+      expect(createRes.status).toBe(201);
+      const hostAuth = (await createRes.json()) as {
+        code: string;
+        managerId: string;
+        token: string;
+      };
+
+      const joinRes = await fetch(`${baseHttp}/api/rooms/${hostAuth.code}/join`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ managerName: 'Joao', pin: '4321' }),
+      });
+      expect(joinRes.status).toBe(200);
+      const friendAuth = (await joinRes.json()) as {
+        code: string;
+        managerId: string;
+        token: string;
+      };
+
+      // Wrong PIN rejection (C8)
+      const badPinRes = await fetch(`${baseHttp}/api/rooms/${hostAuth.code}/join`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ managerName: 'Joao', pin: '9999' }),
+      });
+      expect(badPinRes.status).toBe(400);
+
+      const cHost = new TestWsClient(
+        `${baseWs}/ws?code=${hostAuth.code}&token=${hostAuth.token}`,
+      );
+      const cFriend = new TestWsClient(
+        `${baseWs}/ws?code=${hostAuth.code}&token=${friendAuth.token}`,
+      );
+      clients.push(cHost, cFriend);
+
+      await cHost.waitFor((s) => Object.keys(s.managers).length === 2);
+      await cFriend.waitFor((s) => Object.keys(s.managers).length === 2);
+
+      // 2. Lobby club lock (C3)
+      cHost.send({ type: 'lobby:select_club', clubId: 'flamengo' });
+      await cFriend.waitFor(
+        (s) => s.managers[hostAuth.managerId]?.clubId === 'flamengo',
+      );
+      cFriend.send({ type: 'lobby:select_club', clubId: 'flamengo' });
+      await cFriend.waitForError('CLUB_TAKEN');
+
+      cFriend.send({ type: 'lobby:select_club', clubId: 'palmeiras' });
+      await cHost.waitFor(
+        (s) => s.managers[friendAuth.managerId]?.clubId === 'palmeiras',
+      );
+
+      cHost.send({ type: 'lobby:start_game' });
+      await cHost.waitFor((s) => s.phase === 'BETWEEN_ROUNDS');
+      await cFriend.waitFor((s) => s.phase === 'BETWEEN_ROUNDS');
+
+      // 3. C1 Secret AI offer + C7 human offer unready
+      const aiTarget = Object.values(cHost.latest!.world.players).find(
+        (p) => p.clubId === 'coritiba',
+      )!;
+      cHost.send({
+        type: 'transfer:make_offer',
+        playerId: aiTarget.id,
+        amount: aiTarget.marketValue + 500_000,
+        offeredSalary: aiTarget.salary + 5_000,
+      });
+      const hostAfterOffer = await cHost.waitFor(
+        (s) => Object.keys(s.world.offers).length === 1,
+      );
+      // Friend must NOT see Host's pending AI offer before round turn!
+      expect(Object.keys(cFriend.latest!.world.offers)).toHaveLength(0);
+      expect(hostAfterOffer.world.clubs['flamengo']!.reservedFunds).toBeGreaterThan(0);
+
+      // Friend marks ready, then receives a human offer from Host -> Friend becomes unready (C7)
+      cFriend.send({ type: 'round:toggle_ready', ready: true });
+      await cFriend.waitFor(
+        (s) => s.managers[friendAuth.managerId]?.ready === true,
+      );
+      const palTarget = cFriend.latest!.world.clubs['palmeiras']!.lineup[1]!;
+      cHost.send({
+        type: 'transfer:make_offer',
+        playerId: palTarget,
+        amount: 1_000_000,
+        offeredSalary: 20_000,
+      });
+      await cFriend.waitFor(
+        (s) => s.managers[friendAuth.managerId]?.ready === false,
+      );
+
+      // 4. Live matchday with simultaneous pause (C4) and speed 4x
+      cHost.send({ type: 'match:set_speed', speed: 4 });
+      cFriend.send({ type: 'match:set_speed', speed: 4 });
+      cHost.send({ type: 'round:toggle_ready', ready: true });
+      cFriend.send({ type: 'round:toggle_ready', ready: true });
+
+      await cHost.waitFor((s) => s.phase === 'MATCHDAY_LIVE');
+
+      // Both pause simultaneously (C4)
+      cHost.send({ type: 'match:pause' });
+      cFriend.send({ type: 'match:pause' });
+      await cHost.waitFor((s) => (s.live?.pausedBy.length ?? 0) === 2);
+
+      // Host resumes, but Friend is still paused -> must remain paused!
+      cHost.send({ type: 'match:resume' });
+      await cHost.waitFor((s) => s.live?.pausedBy.length === 1);
+      expect(cHost.latest!.live?.pausedBy).toContain(friendAuth.managerId);
+
+      // Friend resumes -> match advances to halftime or end; set INSTANT to finish fast
+      cHost.send({ type: 'match:set_speed', speed: 'INSTANT' });
+      cFriend.send({ type: 'match:set_speed', speed: 'INSTANT' });
+      cFriend.send({ type: 'match:resume' });
+
+      const postMatch = await cHost.waitFor(
+        (s) => s.phase === 'POST_MATCH',
+        12000,
+      );
+      expect(postMatch.world.currentRound).toBe(2);
+
+      cHost.close();
+      cFriend.close();
+      await app.close();
+      closedApp1 = true;
+
+      // 5. Reopen server from SQLite file and verify save persistence + PIN reconnection
+      const { app: app2 } = await createFootbrasServer({ sqlitePath: dbPath });
+      app2ToClose = app2;
+      const addr2 = await app2.listen({ port: 0, host: '127.0.0.1' });
+      const rejoinRes = await fetch(`${addr2}/api/rooms/${hostAuth.code}/join`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ managerName: 'Joao', pin: '4321' }),
+      });
+      expect(rejoinRes.status).toBe(200);
+      const rejoinAuth = (await rejoinRes.json()) as { token: string };
+
+      const cRejoin = new TestWsClient(
+        `${addr2.replace('http://', 'ws://')}/ws?code=${hostAuth.code}&token=${rejoinAuth.token}`,
+      );
+      clients.push(cRejoin);
+      const restored = await cRejoin.waitFor((s) => s.phase === 'POST_MATCH');
+      expect(restored.world.currentRound).toBe(2);
+      expect(restored.managers[friendAuth.managerId]?.clubId).toBe('palmeiras');
+    } finally {
+      for (const c of clients) {
+        c.close();
+      }
+      if (!closedApp1) {
+        await app.close();
+      }
+      if (app2ToClose) {
+        await app2ToClose.close();
+      }
+    }
+  });
+});
