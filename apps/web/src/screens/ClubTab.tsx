@@ -162,13 +162,21 @@ export function ClubTab({ room, onSend }: ClubTabProps) {
               {room.world.championsHistory.map((rec) => (
                 <div
                   key={rec.seasonYear}
-                  className="rounded-xl border border-slate-800 bg-slate-950/60 p-3 text-xs grid sm:grid-cols-5 gap-2"
+                  className="rounded-xl border border-slate-800 bg-slate-950/60 p-3 text-xs grid sm:grid-cols-4 gap-2"
                 >
                   <div className="font-black text-emerald-400">Temp. {rec.seasonYear}</div>
                   <div>Série A: <strong>{rec.serieA}</strong></div>
                   <div>Série B: <strong>{rec.serieB}</strong></div>
-                  <div>Série C: <strong>{rec.serieC}</strong></div>
-                  <div>Copa: <strong>{rec.copaDoBrasil}</strong></div>
+                  <div>Copa do Brasil: <strong>{rec.copaDoBrasil}</strong></div>
+                  {rec.libertadores && (
+                    <div>Libertadores: <strong className="text-amber-300">{rec.libertadores}</strong></div>
+                  )}
+                  {rec.sulAmericana && (
+                    <div>Sul-Americana: <strong>{rec.sulAmericana}</strong></div>
+                  )}
+                  {rec.copaAmerica && (
+                    <div>Copa América: <strong className="text-emerald-300">{rec.copaAmerica}</strong></div>
+                  )}
                 </div>
               ))}
             </div>

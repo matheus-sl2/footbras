@@ -1,4 +1,4 @@
-import { Building2, ShoppingBag, Trophy, Users } from 'lucide-react';
+import { Briefcase, Building2, ShoppingBag, Trophy, Users } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { ClientMessage, ClientRoomState } from '@footbras/shared';
 import { TopBar } from './components/TopBar';
@@ -9,6 +9,7 @@ import {
   saveSession,
   type SavedSession,
 } from './lib/ws-client';
+import { CareerTab } from './screens/CareerTab';
 import { ClubTab } from './screens/ClubTab';
 import { CompetitionsTab } from './screens/CompetitionsTab';
 import { HomeScreen } from './screens/HomeScreen';
@@ -17,7 +18,7 @@ import { LobbyScreen } from './screens/LobbyScreen';
 import { MarketTab } from './screens/MarketTab';
 import { SquadTab } from './screens/SquadTab';
 
-type MainTab = 'SQUAD' | 'MARKET' | 'COMPETITIONS' | 'CLUB';
+type MainTab = 'SQUAD' | 'MARKET' | 'COMPETITIONS' | 'CAREER' | 'CLUB';
 
 interface ToastMessage {
   id: number;
@@ -115,6 +116,12 @@ export function App() {
       ).length
     : 0;
 
+  const pendingJobOffersCount = viewer
+    ? Object.values(room.world.jobOffers ?? {}).filter(
+        (jo) => jo.managerId === viewer.id && jo.status === 'PENDING',
+      ).length
+    : 0;
+
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 pb-12">
       <TopBar
@@ -132,7 +139,21 @@ export function App() {
 
       {room.phase === 'BETWEEN_ROUNDS' && (
         <main className="mx-auto max-w-7xl px-4 py-5 space-y-5">
-          {/* Navigation Tabs */}
+          {!viewer?.clubId && (
+            <div className="rounded-xl border border-amber-400/50 bg-amber-950/40 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs font-bold text-amber-200">
+              <span>
+                Você está sem clube! Veja as propostas disponíveis na aba Carreira &amp; Seleção.
+              </span>
+              <button
+                type="button"
+                onClick={() => setActiveTab('CAREER')}
+                className="rounded-lg bg-amber-400 px-3 py-1.5 font-black text-slate-950 hover:bg-amber-300 cursor-pointer"
+              >
+                Ver Propostas
+              </button>
+            </div>
+          )}
+
           <nav
             aria-label="Navegação do clube"
             className="flex flex-wrap gap-2 border-b border-slate-800 pb-3"
@@ -154,7 +175,14 @@ export function App() {
               active={activeTab === 'COMPETITIONS'}
               onClick={() => setActiveTab('COMPETITIONS')}
               icon={<Trophy className="h-4 w-4" />}
-              label="Tabelas & Copa"
+              label="Competições"
+            />
+            <TabButton
+              active={activeTab === 'CAREER'}
+              onClick={() => setActiveTab('CAREER')}
+              icon={<Briefcase className="h-4 w-4" />}
+              label="Carreira & Seleção"
+              badge={pendingJobOffersCount}
             />
             <TabButton
               active={activeTab === 'CLUB'}
@@ -167,6 +195,7 @@ export function App() {
           {activeTab === 'SQUAD' && <SquadTab room={room} onSend={handleSend} />}
           {activeTab === 'MARKET' && <MarketTab room={room} onSend={handleSend} />}
           {activeTab === 'COMPETITIONS' && <CompetitionsTab room={room} />}
+          {activeTab === 'CAREER' && <CareerTab room={room} onSend={handleSend} />}
           {activeTab === 'CLUB' && <ClubTab room={room} onSend={handleSend} />}
         </main>
       )}

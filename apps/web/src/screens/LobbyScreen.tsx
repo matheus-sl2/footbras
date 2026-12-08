@@ -27,7 +27,7 @@ export function LobbyScreen({ room, onSend }: LobbyScreenProps) {
   const divisionClubs = useMemo(
     () =>
       Object.values(room.world.clubs)
-        .filter((c) => c.division === divisionTab)
+        .filter((c) => !c.isForeign && c.division === divisionTab)
         .sort((a, b) => b.reputation - a.reputation),
     [room.world.clubs, divisionTab],
   );

@@ -211,6 +211,12 @@ describe('Integração Multiplayer WebSocket + Persistência SQLite', () => {
         12000,
       );
       expect(postMatch.world.currentRound).toBe(2);
+      expect(Object.keys(postMatch.world.nationalTeams)).toHaveLength(8);
+      expect(postMatch.world.roundLabels[2]).toContain('Estaduais');
+
+      // Continue to BETWEEN_ROUNDS and test National Team call-up / career tab state
+      cHost.send({ type: 'round:continue_after_match' });
+      await cHost.waitFor((s) => s.phase === 'BETWEEN_ROUNDS');
 
       cHost.close();
       cFriend.close();
@@ -233,7 +239,7 @@ describe('Integração Multiplayer WebSocket + Persistência SQLite', () => {
         `${addr2.replace('http://', 'ws://')}/ws?code=${hostAuth.code}&token=${rejoinAuth.token}`,
       );
       clients.push(cRejoin);
-      const restored = await cRejoin.waitFor((s) => s.phase === 'POST_MATCH');
+      const restored = await cRejoin.waitFor((s) => s.phase === 'BETWEEN_ROUNDS');
       expect(restored.world.currentRound).toBe(2);
       expect(restored.managers[friendAuth.managerId]?.clubId).toBe('palmeiras');
     } finally {

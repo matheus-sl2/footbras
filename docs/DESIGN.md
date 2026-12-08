@@ -63,7 +63,7 @@ c:\FOOTBRAS
 | **C3 — Escolha do mesmo clube no Lobby** | Lock atômico no servidor por `clubId`. O segundo técnico recebe erro imediato se o clube já estiver ocupado. |
 | **C4 — Pausa simultânea e divergência de velocidade no Placar Ao Vivo** | Conjunto `pausedBy: Set<managerId>`. O relógio só retoma quando todos que pausaram clicarem em retomar (ou o host usar **Forçar retomada**). A velocidade efetiva da rodada é a **menor velocidade** selecionada entre os técnicos conectados. |
 | **C5 — Substituição ou tática no limite do minuto (race condition)** | O servidor valida atomicamente antes de aplicar: partida em andamento (`!finished`), minuto `< 90`, jogador saindo em campo e não expulso, reserva válido e não usado, máximo de **5 substituições** por partida. |
-| **C6 — Disputa por vaga de clube da IA ou Seleção (Marco 2)** | Prioridade por maior prestígio do técnico (desempate por sorteio determinístico). |
+| **C6 — Disputa por vaga de clube da IA ou Seleção** | Se dois técnicos aceitarem propostas para o mesmo clube/seleção na mesma rodada, a oferta fica `ACCEPTED_PENDING` e resolve na virada por: **(1)** maior `prestige`, **(2)** maior `titlesWon`, **(3)** PRNG determinístico. |
 | **C7 — Receber oferta humana ou perder titular após marcar "Pronto"** | O servidor desmarca automaticamente `ready = false` do técnico afetado e envia alerta visual, evitando iniciar a rodada com elenco desfalcado ou sem ver a proposta recebida. |
 | **C8 — Múltiplas abas ou acesso ao time de outro amigo** | Autenticação obrigatória por **PIN de 4 dígitos** (hash no servidor) + `sessionToken`. Nova conexão autenticada do mesmo técnico substitui suavemente a aba anterior sem corromper o estado. |
 
@@ -71,6 +71,6 @@ c:\FOOTBRAS
 
 ## 6. Roadmap dos Marcos
 
-1. **Marco 1 (Atual):** Monorepo, motor completo de Séries A/B/C/D + Copa do Brasil, multiplayer em tempo real, todas as regras de conflito C1–C8 (exceto C6 preparado), auto-save SQLite/Postgres, interface web responsiva e configuração de deploy gratuito.
-2. **Marco 2:** Estaduais, Libertadores, Sul-Americana, Seleção, demissões de técnicos e propostas de clubes/seleções (C6).
+1. **Marco 1 (Concluído):** Monorepo, motor de Séries A/B/C/D + Copa do Brasil, multiplayer em tempo real, conflitos C1–C5/C7–C8 e auto-save SQLite/Postgres.
+2. **Marco 2 (Atual):** Temporada unificada de 75 rodadas (Estaduais/Regionais, Séries A–D, Copa do Brasil, Libertadores com 32 clubes, Sul-Americana com 16 clubes e Copa América com 8 Seleções), 32 clubes sul-americanos, demissões automáticas, propostas de carreira, gestão completa de Seleção e Conflito C6.
 3. **Marco 3:** Reforma/expansão de estádio, contratos de patrocínio, categorias de base interativas, empréstimos e Editor/Importador de pacotes JSON direto na interface.

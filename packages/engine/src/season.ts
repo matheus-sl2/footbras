@@ -9,9 +9,20 @@ import type {
 import {
   advanceCupBracketIfStageCompleted,
   buildSeasonSchedule,
+  STATE_COMPETITIONS_META,
 } from './calendar.js';
+import {
+  evaluateRoundCareerEvents,
+  resolvePendingJobOfferConflicts,
+} from './career.js';
 import { applyRoundFinances } from './finances.js';
-import { autoPickLineup, ensureValidLineup, getClubPlayers } from './lineup.js';
+import {
+  autoCallUpNationalTeam,
+  autoPickLineup,
+  ensureValidLineup,
+  ensureValidNationalLineup,
+  getClubPlayers,
+} from './lineup.js';
 import { createMatchLiveState, stepMatchMinute } from './match-engine.js';
 import type { Rng } from './rng.js';
 import { computeDivisionStandings } from './standings.js';
@@ -28,14 +39,25 @@ export function startRoundLiveMatches(
     const fixture = world.fixtures[fid];
     if (!fixture || fixture.played) continue;
 
-    const home = world.clubs[fixture.homeClubId];
-    const away = world.clubs[fixture.awayClubId];
-    if (!home || !away) continue;
+    if (fixture.isNationalMatch) {
+      const homeNt = world.nationalTeams[fixture.homeClubId];
+      const awayNt = world.nationalTeams[fixture.awayClubId];
+      if (!homeNt || !awayNt) continue;
 
-    ensureValidLineup(home, world, rng);
-    ensureValidLineup(away, world, rng);
+      ensureValidNationalLineup(homeNt, world);
+      ensureValidNationalLineup(awayNt, world);
 
-    matches[fid] = createMatchLiveState(fixture, home, away, world.players, rng);
+      matches[fid] = createMatchLiveState(fixture, homeNt, awayNt, world.players, rng);
+    } else {
+      const home = world.clubs[fixture.homeClubId];
+      const away = world.clubs[fixture.awayClubId];
+      if (!home || !away) continue;
+
+      ensureValidLineup(home, world, rng);
+      ensureValidLineup(away, world, rng);
+
+      matches[fid] = createMatchLiveState(fixture, home, away, world.players, rng);
+    }
   }
 
   return matches;
@@ -52,13 +74,23 @@ export function simulateFullRoundInstant(
       .filter((m) => !m.aiTakeover && m.clubId)
       .map((m) => m.clubId!),
   );
+  const humanNtIds = new Set(
+    Object.values(managers)
+      .filter((m) => !m.aiTakeover && m.nationalTeamId)
+      .map((m) => m.nationalTeamId!),
+  );
 
   for (const match of Object.values(matches)) {
-    const home = world.clubs[match.home.clubId]!;
-    const away = world.clubs[match.away.clubId]!;
+    const home = match.isNationalMatch
+      ? world.nationalTeams[match.home.clubId]!
+      : world.clubs[match.home.clubId]!;
+    const away = match.isNationalMatch
+      ? world.nationalTeams[match.away.clubId]!
+      : world.clubs[match.away.clubId]!;
+    const humanSet = match.isNationalMatch ? humanNtIds : humanClubIds;
     const aiSides = {
-      home: !humanClubIds.has(home.id),
-      away: !humanClubIds.has(away.id),
+      home: !humanSet.has(home.id),
+      away: !humanSet.has(away.id),
     };
     while (!match.finished) {
       stepMatchMinute(match, home, away, world.players, rng, aiSides);
@@ -77,7 +109,6 @@ export function finalizeRound(
 ): void {
   const matchList = Object.values(completedMatches);
 
-  // Record results in fixtures and update confidence
   for (const match of matchList) {
     const fixture = world.fixtures[match.fixtureId];
     if (!fixture) continue;
@@ -88,20 +119,21 @@ export function finalizeRound(
     fixture.penaltyShootout = match.penaltyShootout;
     fixture.winnerClubId = match.winnerClubId ?? null;
 
-    const home = world.clubs[fixture.homeClubId];
-    const away = world.clubs[fixture.awayClubId];
-    if (home && away) {
-      if (match.homeGoals > match.awayGoals) {
-        home.boardConfidence = Math.min(100, home.boardConfidence + 2);
-        away.boardConfidence = Math.max(10, away.boardConfidence - 2);
-      } else if (match.awayGoals > match.homeGoals) {
-        away.boardConfidence = Math.min(100, away.boardConfidence + 3);
-        home.boardConfidence = Math.max(10, home.boardConfidence - 3);
+    if (!match.isNationalMatch) {
+      const home = world.clubs[fixture.homeClubId];
+      const away = world.clubs[fixture.awayClubId];
+      if (home && away) {
+        if (match.homeGoals > match.awayGoals) {
+          home.boardConfidence = Math.min(100, home.boardConfidence + 2);
+          away.boardConfidence = Math.max(10, away.boardConfidence - 2);
+        } else if (match.awayGoals > match.homeGoals) {
+          away.boardConfidence = Math.min(100, away.boardConfidence + 3);
+          home.boardConfidence = Math.max(10, home.boardConfidence - 3);
+        }
       }
     }
   }
 
-  // Recover suspensions/injuries & restore energy between rounds
   for (const player of Object.values(world.players)) {
     if (player.suspendedMatches > 0) {
       player.suspendedMatches = Math.max(0, player.suspendedMatches - 1);
@@ -115,16 +147,11 @@ export function finalizeRound(
   applyRoundFinances(world, matchList);
   advanceCupBracketIfStageCompleted(world, world.currentRound, rng);
 
-  // Resolve queued AI / free agent transfer offers (Conflict C1)
+  // Resolve pending transfer offers (C1) and pending job offer conflicts (C6)
   resolvePendingAIOffers(world, rng);
   runAITransfers(world, managers, rng);
+  resolvePendingJobOfferConflicts(world, managers, rng);
 
-  // Keep news feed bounded
-  if (world.news.length > 80) {
-    world.news = world.news.slice(0, 80);
-  }
-
-  // Advance round pointer (skipping any empty cup slot if cup ended early)
   let nextRound = world.currentRound + 1;
   while (
     nextRound <= world.totalRounds &&
@@ -140,9 +167,18 @@ export function finalizeRound(
     world.currentRound = nextRound;
   }
 
-  // Re-ensure valid lineups for human/AI clubs
+  // Evaluate sackings, mid-season & end-of-season job offers, national team invites
+  evaluateRoundCareerEvents(world, managers, rng);
+
+  if (world.news.length > 100) {
+    world.news = world.news.slice(0, 100);
+  }
+
   for (const club of Object.values(world.clubs)) {
     ensureValidLineup(club, world, rng);
+  }
+  for (const nt of Object.values(world.nationalTeams)) {
+    ensureValidNationalLineup(nt, world);
   }
 }
 
@@ -162,12 +198,25 @@ export function advanceToNextSeason(
       f.cupStage === 'FINAL' &&
       f.winnerClubId,
   );
+  const libChampId = world.competitions['libertadores']?.championClubId ?? '';
+  const sulaChampId = world.competitions['sul-americana']?.championClubId ?? '';
+  const caChampId = world.competitions['copa-america']?.championClubId ?? '';
 
   const champA = standA[0]?.clubId ?? '';
   const champB = standB[0]?.clubId ?? '';
   const champC = standC[0]?.clubId ?? '';
   const champD = standD[0]?.clubId ?? '';
   const champCup = cupFinal?.winnerClubId ?? '';
+
+  const stateChampions: Record<string, string> = {};
+  const stateChampIds = new Set<string>();
+  for (const meta of STATE_COMPETITIONS_META) {
+    const cid = world.competitions[meta.id]?.championClubId;
+    if (cid && world.clubs[cid]) {
+      stateChampions[meta.name] = world.clubs[cid]!.name;
+      stateChampIds.add(cid);
+    }
+  }
 
   const record: SeasonChampionRecord = {
     seasonYear: world.seasonYear,
@@ -176,22 +225,39 @@ export function advanceToNextSeason(
     serieC: world.clubs[champC]?.name ?? 'N/D',
     serieD: world.clubs[champD]?.name ?? 'N/D',
     copaDoBrasil: world.clubs[champCup]?.name ?? 'N/D',
+    libertadores: libChampId ? world.clubs[libChampId]?.name : undefined,
+    sulAmericana: sulaChampId ? world.clubs[sulaChampId]?.name : undefined,
+    copaAmerica: caChampId ? world.nationalTeams[caChampId]?.name : undefined,
+    stateChampions,
   };
   world.championsHistory.unshift(record);
 
   // Update manager titles & prestige
   for (const manager of Object.values(managers)) {
-    if (!manager.clubId) continue;
-    if (
-      manager.clubId === champA ||
-      manager.clubId === champB ||
-      manager.clubId === champC ||
-      manager.clubId === champD ||
-      manager.clubId === champCup
-    ) {
-      manager.titlesWon += 1;
-      manager.prestige += 15;
+    let won = 0;
+    if (manager.clubId) {
+      if (
+        manager.clubId === champA ||
+        manager.clubId === champB ||
+        manager.clubId === champC ||
+        manager.clubId === champD ||
+        manager.clubId === champCup ||
+        manager.clubId === libChampId ||
+        manager.clubId === sulaChampId
+      ) {
+        won++;
+        manager.prestige += 15;
+      }
+      if (stateChampIds.has(manager.clubId)) {
+        won++;
+        manager.prestige += 6;
+      }
     }
+    if (manager.nationalTeamId && manager.nationalTeamId === caChampId) {
+      won++;
+      manager.prestige += 18;
+    }
+    manager.titlesWon += won;
   }
 
   // End-of-season prize money
@@ -217,6 +283,35 @@ export function advanceToNextSeason(
       club.cash += Math.round(prizeBase[div] * factor);
     });
   }
+
+  if (libChampId && world.clubs[libChampId]) {
+    world.clubs[libChampId]!.cash += 25_000_000;
+  }
+  if (sulaChampId && world.clubs[sulaChampId]) {
+    world.clubs[sulaChampId]!.cash += 10_000_000;
+  }
+
+  // Compute next-season continental qualifiers from BR standings & champions
+  const libertaQualifiers: string[] = [];
+  const pushUniqueLiberta = (id: string) => {
+    const c = world.clubs[id];
+    if (c && !c.isForeign && !libertaQualifiers.includes(id) && libertaQualifiers.length < 8) {
+      libertaQualifiers.push(id);
+    }
+  };
+  if (libChampId) pushUniqueLiberta(libChampId);
+  if (sulaChampId) pushUniqueLiberta(sulaChampId);
+  if (champCup) pushUniqueLiberta(champCup);
+  for (const row of standA) {
+    pushUniqueLiberta(row.clubId);
+  }
+  world.nextSeasonLibertadoresIds = libertaQualifiers;
+
+  const libSet = new Set(libertaQualifiers);
+  world.nextSeasonSulAmericanaIds = standA
+    .map((r) => r.clubId)
+    .filter((id) => !libSet.has(id))
+    .slice(0, 8);
 
   // Promotion & Relegation (top 4 up, bottom 4 down)
   const swapPromotionRelegation = (
@@ -295,6 +390,7 @@ export function advanceToNextSeason(
         id: `base-${world.seasonYear + 1}-${club.id}-${rng.int(1000, 9999)}`,
         name: `${old?.name.split(' ')[0] ?? 'Lucas'} Júnior`,
         clubId: club.id,
+        nationality: club.country ?? 'BR',
         position: old?.position ?? 'MEI',
         age: rng.int(17, 19),
         strength: Math.max(45, Math.min(72, club.reputation - rng.int(14, 24))),
@@ -330,13 +426,22 @@ export function advanceToNextSeason(
     club.boardConfidence = 75;
   }
 
+  // Re-call-up AI national teams for the new season
+  for (const nt of Object.values(world.nationalTeams)) {
+    if (!nt.managerId) {
+      autoCallUpNationalTeam(nt, world.players);
+    } else {
+      ensureValidNationalLineup(nt, world);
+    }
+  }
+
   world.news.unshift({
     id: `news-new-season-${world.seasonYear}`,
     round: 1,
     seasonYear: world.seasonYear,
     category: 'SEASON',
     title: `Início da Temporada ${world.seasonYear}!`,
-    body: `Campeão anterior da Série A: ${record.serieA}. Copa do Brasil: ${record.copaDoBrasil}. Novos confrontos definidos!`,
+    body: `Campeão anterior da Série A: ${record.serieA}. Copa do Brasil: ${record.copaDoBrasil}.${record.libertadores ? ` Libertadores: ${record.libertadores}.` : ''} Novos confrontos definidos!`,
   });
 
   return record;

@@ -3,6 +3,7 @@ import type { DivisionId, Position, Trait } from './types.js';
 export interface PackPlayerEntry {
   id?: string;
   name: string;
+  nationality?: string;
   position: Position;
   age: number;
   strength: number;
@@ -16,7 +17,22 @@ export interface PackClubEntry {
   name: string;
   shortName: string;
   state: string;
+  country?: string;
   division: DivisionId;
+  primaryColor: string;
+  secondaryColor: string;
+  reputation: number;
+  stadiumName: string;
+  stadiumCapacity: number;
+  initialCash: number;
+  players?: PackPlayerEntry[];
+}
+
+export interface PackForeignClubEntry {
+  id: string;
+  name: string;
+  shortName: string;
+  country: string;
   primaryColor: string;
   secondaryColor: string;
   reputation: number;
@@ -30,6 +46,7 @@ export interface ClubPackData {
   name: string;
   version: string;
   clubs: PackClubEntry[];
+  foreignClubs?: PackForeignClubEntry[];
 }
 
 const VALID_DIVISIONS = new Set<DivisionId>(['A', 'B', 'C', 'D']);

@@ -64,7 +64,13 @@ export function SquadTab({ room, onSend }: SquadTabProps) {
     return undefined;
   }, [club, room.world]);
 
-  if (!club) return null;
+  if (!club) {
+    return (
+      <div className="rounded-2xl border border-amber-500/40 bg-amber-950/20 p-6 text-center text-sm text-amber-200">
+        Você está sem clube no momento. Acesse a aba <strong>Carreira &amp; Seleção</strong> para escolher uma nova proposta!
+      </div>
+    );
+  }
 
   const lineupPlayers = club.lineup
     .map((id) => room.world.players[id])

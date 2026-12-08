@@ -1,6 +1,6 @@
 import type {
   Club,
-  DivisionId,
+  ClubLeagueTier,
   Manager,
   OfferTargetType,
   Player,
@@ -13,8 +13,9 @@ import type { Rng } from './rng.js';
 const MAX_SQUAD_SIZE = 32;
 const MIN_SQUAD_SIZE = 15;
 
-const DIVISION_RANK: Record<DivisionId, number> = {
+const DIVISION_RANK: Record<ClubLeagueTier, number> = {
   A: 4,
+  EXT: 3,
   B: 3,
   C: 2,
   D: 1,

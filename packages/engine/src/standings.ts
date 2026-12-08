@@ -6,28 +6,27 @@ import type {
   WorldState,
 } from '@footbras/shared';
 
-export function computeDivisionStandings(
+export function computeCompetitionGroupStandings(
   world: WorldState,
-  division: DivisionId,
+  competitionId: string,
+  groupName?: string,
   liveMatches?: Record<string, MatchLiveState>,
 ): StandingRow[] {
-  const compId = `serie-${division.toLowerCase()}`;
-  const competition = world.competitions[compId];
+  const competition = world.competitions[competitionId];
   const clubIds =
-    competition?.clubIds ??
-    Object.values(world.clubs)
-      .filter((c) => c.division === division)
-      .map((c) => c.id);
+    groupName && competition?.groups?.[groupName]
+      ? competition.groups[groupName]!
+      : competition?.clubIds ?? [];
 
   const rows = new Map<string, StandingRow>();
-  for (const clubId of clubIds) {
-    const club = world.clubs[clubId];
-    if (!club) continue;
-    rows.set(clubId, {
-      clubId,
-      clubName: club.name,
-      shortName: club.shortName,
-      primaryColor: club.primaryColor,
+  for (const id of clubIds) {
+    const team = world.clubs[id] ?? world.nationalTeams?.[id];
+    if (!team) continue;
+    rows.set(id, {
+      clubId: id,
+      clubName: team.name,
+      shortName: team.shortName,
+      primaryColor: team.primaryColor,
       played: 0,
       won: 0,
       drawn: 0,
@@ -68,7 +67,16 @@ export function computeDivisionStandings(
   };
 
   for (const fixture of Object.values(world.fixtures)) {
-    if (fixture.competitionId !== compId) continue;
+    if (fixture.competitionId !== competitionId) continue;
+    if (groupName && fixture.groupName !== groupName) continue;
+    // Exclude knockout stages when computing group standings
+    if (
+      competition?.type !== 'LEAGUE' &&
+      fixture.cupStage &&
+      fixture.cupStage !== 'GRUPOS'
+    ) {
+      continue;
+    }
 
     if (fixture.played) {
       applyScore(
@@ -102,6 +110,15 @@ export function computeDivisionStandings(
       if (b.goalsFor !== a.goalsFor) return b.goalsFor - a.goalsFor;
       return a.clubName.localeCompare(b.clubName, 'pt-BR');
     });
+}
+
+export function computeDivisionStandings(
+  world: WorldState,
+  division: DivisionId,
+  liveMatches?: Record<string, MatchLiveState>,
+): StandingRow[] {
+  const compId = `serie-${division.toLowerCase()}`;
+  return computeCompetitionGroupStandings(world, compId, undefined, liveMatches);
 }
 
 export interface TopScorerRow {

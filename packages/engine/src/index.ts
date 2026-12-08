@@ -6,4 +6,5 @@ export * from './match-engine.js';
 export * from './standings.js';
 export * from './transfers.js';
 export * from './finances.js';
+export * from './career.js';
 export * from './season.js';

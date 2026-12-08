@@ -99,7 +99,13 @@ export function MarketTab({ room, onSend }: MarketTabProps) {
       .sort((a, b) => b.strength - a.strength);
   }, [myClub, room.world.players]);
 
-  if (!myClub) return null;
+  if (!myClub) {
+    return (
+      <div className="rounded-2xl border border-amber-500/40 bg-amber-950/20 p-6 text-center text-sm text-amber-200">
+        Você está sem clube no momento. Acesse a aba <strong>Carreira &amp; Seleção</strong> para assumir um time antes de negociar jogadores.
+      </div>
+    );
+  }
 
   const availableCash = Math.max(0, myClub.cash - myClub.reservedFunds);
 

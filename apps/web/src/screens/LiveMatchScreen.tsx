@@ -41,6 +41,7 @@ export function LiveMatchScreen({ room, onSend }: LiveMatchScreenProps) {
 
   const viewer = room.managers[room.viewerManagerId];
   const myClubId = viewer?.clubId ?? null;
+  const myNtId = viewer?.nationalTeamId ?? null;
   const live = room.live;
 
   const matchesList = useMemo(
@@ -49,13 +50,20 @@ export function LiveMatchScreen({ room, onSend }: LiveMatchScreenProps) {
   );
 
   const myMatch: MatchLiveState | undefined = useMemo(() => {
-    if (!myClubId) return matchesList[0];
-    return (
-      matchesList.find(
-        (m) => m.home.clubId === myClubId || m.away.clubId === myClubId,
-      ) ?? matchesList[0]
-    );
-  }, [matchesList, myClubId]);
+    const clubMatch = myClubId
+      ? matchesList.find(
+          (m) => !m.isNationalMatch && (m.home.clubId === myClubId || m.away.clubId === myClubId),
+        )
+      : undefined;
+    if (clubMatch) return clubMatch;
+
+    const ntMatch = myNtId
+      ? matchesList.find(
+          (m) => m.isNationalMatch && (m.home.clubId === myNtId || m.away.clubId === myNtId),
+        )
+      : undefined;
+    return ntMatch ?? matchesList[0];
+  }, [matchesList, myClubId, myNtId]);
 
   const friendMatches = useMemo(() => {
     const humanClubs = new Set(
@@ -63,16 +71,23 @@ export function LiveMatchScreen({ room, onSend }: LiveMatchScreenProps) {
         .map((m) => m.clubId)
         .filter((id): id is string => Boolean(id)),
     );
+    const humanNts = new Set(
+      Object.values(room.managers)
+        .map((m) => m.nationalTeamId)
+        .filter((id): id is string => Boolean(id)),
+    );
     return matchesList.filter(
       (m) =>
         m.fixtureId !== myMatch?.fixtureId &&
-        (humanClubs.has(m.home.clubId) || humanClubs.has(m.away.clubId)),
+        (m.isNationalMatch
+          ? humanNts.has(m.home.clubId) || humanNts.has(m.away.clubId)
+          : humanClubs.has(m.home.clubId) || humanClubs.has(m.away.clubId)),
     );
   }, [matchesList, myMatch, room.managers]);
 
   const myClub = myClubId ? room.world.clubs[myClubId] : undefined;
   const liveStandings = useMemo(() => {
-    if (!myClub) return [];
+    if (!myClub || myClub.division === 'EXT') return [];
     return computeDivisionStandings(
       room.world as unknown as WorldState,
       myClub.division,
@@ -88,12 +103,18 @@ export function LiveMatchScreen({ room, onSend }: LiveMatchScreenProps) {
     );
   }
 
-  const homeClub = room.world.clubs[myMatch.home.clubId]!;
-  const awayClub = room.world.clubs[myMatch.away.clubId]!;
+  const getTeamEntity = (id: string, isNational?: boolean) =>
+    isNational
+      ? room.world.nationalTeams?.[id]
+      : room.world.clubs[id] ?? room.world.nationalTeams?.[id];
+
+  const homeClub = getTeamEntity(myMatch.home.clubId, myMatch.isNationalMatch)!;
+  const awayClub = getTeamEntity(myMatch.away.clubId, myMatch.isNationalMatch)!;
+  const activeControlledId = myMatch.isNationalMatch ? myNtId : myClubId;
   const mySide =
-    myClubId && myMatch.home.clubId === myClubId
+    activeControlledId && myMatch.home.clubId === activeControlledId
       ? 'home'
-      : myClubId && myMatch.away.clubId === myClubId
+      : activeControlledId && myMatch.away.clubId === activeControlledId
         ? 'away'
         : null;
   const myTeamLive = mySide === 'home' ? myMatch.home : mySide === 'away' ? myMatch.away : null;
@@ -336,7 +357,7 @@ export function LiveMatchScreen({ room, onSend }: LiveMatchScreenProps) {
               <div className="rounded-xl border border-amber-500/40 bg-amber-950/30 p-3 text-center text-xs font-bold text-amber-200">
                 Pênaltis: {homeClub.shortName} {myMatch.penaltyShootout.homeScore} x{' '}
                 {myMatch.penaltyShootout.awayScore} {awayClub.shortName} — Classificado:{' '}
-                {room.world.clubs[myMatch.penaltyShootout.winnerClubId]?.name}
+                {getTeamEntity(myMatch.penaltyShootout.winnerClubId, myMatch.isNationalMatch)?.name}
               </div>
             )}
 
@@ -505,8 +526,9 @@ export function LiveMatchScreen({ room, onSend }: LiveMatchScreenProps) {
                 Jogos dos Amigos
               </h3>
               {friendMatches.map((m) => {
-                const h = room.world.clubs[m.home.clubId]!;
-                const a = room.world.clubs[m.away.clubId]!;
+                const h = getTeamEntity(m.home.clubId, m.isNationalMatch);
+                const a = getTeamEntity(m.away.clubId, m.isNationalMatch);
+                if (!h || !a) return null;
                 return (
                   <div
                     key={m.fixtureId}

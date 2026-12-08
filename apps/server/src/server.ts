@@ -5,7 +5,11 @@ import cors from '@fastify/cors';
 import fastifyStatic from '@fastify/static';
 import websocket from '@fastify/websocket';
 import Fastify from 'fastify';
-import type { ClientMessage, ClubPackData } from '@footbras/shared';
+import type {
+  ClientMessage,
+  ClubPackData,
+  PackForeignClubEntry,
+} from '@footbras/shared';
 import { validateClubPack } from '@footbras/shared';
 import { RoomManager } from './room-manager.js';
 import { PostgresRoomRepository } from './storage/postgres-repository.js';
@@ -26,6 +30,15 @@ export function loadDefaultPack(): ClubPackData {
       const check = validateClubPack(raw);
       if (!check.valid || !check.pack) {
         throw new Error(`Pacote padrão inválido: ${check.errors.join(', ')}`);
+      }
+      const saPath = resolve(dirname(candidate), 'south-america-clubs.json');
+      if (existsSync(saPath)) {
+        const saRaw = JSON.parse(readFileSync(saPath, 'utf-8')) as {
+          foreignClubs?: PackForeignClubEntry[];
+        };
+        if (Array.isArray(saRaw.foreignClubs)) {
+          check.pack.foreignClubs = saRaw.foreignClubs;
+        }
       }
       return check.pack;
     }

@@ -3,6 +3,7 @@ import type {
   ClientMessage,
   ClientRoomState,
   ClubPackData,
+  JobOffer,
   Manager,
   MatchSpeed,
   PublicManager,
@@ -14,16 +15,21 @@ import {
   advanceToNextSeason,
   applyLiveSubstitution,
   applyLiveTactics,
+  autoCallUpNationalTeam,
   autoPickLineup,
   cancelTransferOffer,
   createRng,
   createWorldFromPack,
   finalizeRound,
+  resignNationalTeam,
   respondHumanTransferOffer,
+  respondJobOffer,
   startRoundLiveMatches,
   stepMatchMinute,
   submitTransferOffer,
   validateLineupChange,
+  validateNationalCallUp,
+  validateNationalLineupChange,
 } from '@footbras/engine';
 import {
   generateRoomCode,
@@ -90,6 +96,7 @@ export class RoomManager {
       name: cleanName,
       pinHash: hashPin(cleanPin, code),
       clubId: null,
+      nationalTeamId: null,
       isHost: true,
       connected: false,
       ready: false,
@@ -97,6 +104,7 @@ export class RoomManager {
       preferredSpeed: 2,
       prestige: 50,
       titlesWon: 0,
+      careerHistory: [],
     };
 
     const room: RoomState = {
@@ -157,7 +165,6 @@ export class RoomManager {
       throw new Error('Sala não encontrada. Verifique o código.');
     }
 
-    // Check if returning manager by name (case-insensitive)
     const existing = Object.values(room.managers).find(
       (m) => m.name.toLowerCase() === cleanName.toLowerCase(),
     );
@@ -166,7 +173,6 @@ export class RoomManager {
       if (!verifyPin(cleanPin, code, existing.pinHash)) {
         throw new Error('PIN incorreto para esse técnico.');
       }
-      // Conflict C8: issue fresh session token; previous socket will be replaced upon WS connect
       const token = generateSessionToken();
       this.sessions.set(token, { code, managerId: existing.id });
       return { code, managerId: existing.id, token };
@@ -188,6 +194,7 @@ export class RoomManager {
       name: cleanName,
       pinHash: hashPin(cleanPin, code),
       clubId: null,
+      nationalTeamId: null,
       isHost: false,
       connected: false,
       ready: false,
@@ -195,6 +202,7 @@ export class RoomManager {
       preferredSpeed: 2,
       prestige: 50,
       titlesWon: 0,
+      careerHistory: [],
     };
 
     room.managers[managerId] = newManager;
@@ -228,7 +236,6 @@ export class RoomManager {
       this.sockets.set(room.code, roomSockets);
     }
 
-    // Conflict C8: close previous socket gently if manager opened another tab
     const prevSocket = roomSockets.get(manager.id);
     if (prevSocket && prevSocket !== ws && prevSocket.readyState === 1) {
       this.sendToSocket(prevSocket, {
@@ -242,7 +249,6 @@ export class RoomManager {
     roomSockets.set(manager.id, ws);
     manager.connected = true;
 
-    // Ensure live speed reflects newly connected manager
     if (room.phase === 'MATCHDAY_LIVE' && room.live) {
       room.live.effectiveSpeed = this.computeEffectiveSpeed(room);
       this.restartLiveTimer(room);
@@ -287,10 +293,9 @@ export class RoomManager {
           return this.sendError(code, managerId, 'INVALID_PHASE', 'Escolha de clube só ocorre no lobby.');
         }
         const club = room.world.clubs[msg.clubId];
-        if (!club) {
-          return this.sendError(code, managerId, 'CLUB_NOT_FOUND', 'Clube não encontrado.');
+        if (!club || club.isForeign) {
+          return this.sendError(code, managerId, 'CLUB_NOT_FOUND', 'Clube brasileiro não encontrado.');
         }
-        // Conflict C3: atomic server lock on clubId
         const takenBy = Object.values(room.managers).find(
           (m) => m.id !== managerId && m.clubId === msg.clubId,
         );
@@ -324,6 +329,16 @@ export class RoomManager {
         room.phase = 'BETWEEN_ROUNDS';
         for (const m of Object.values(room.managers)) {
           m.ready = false;
+          if (m.clubId && m.careerHistory.length === 0) {
+            const c = room.world.clubs[m.clubId];
+            if (c) {
+              m.careerHistory.push({
+                seasonYear: room.world.seasonYear,
+                round: 1,
+                text: `Iniciou a carreira no ${c.name} (Série ${c.division}).`,
+              });
+            }
+          }
         }
         await this.persistAndBroadcast(room);
         break;
@@ -469,6 +484,98 @@ export class RoomManager {
         break;
       }
 
+      case 'career:respond_job_offer': {
+        if (room.phase !== 'BETWEEN_ROUNDS' && room.phase !== 'POST_MATCH') return;
+        const res = respondJobOffer(
+          room.world,
+          room.managers,
+          managerId,
+          msg.offerId,
+          msg.accept,
+        );
+        if (!res.ok) {
+          return this.sendError(code, managerId, 'JOB_OFFER_FAILED', res.reason);
+        }
+        this.sendToast(
+          code,
+          managerId,
+          res.status === 'ACCEPTED'
+            ? 'success'
+            : res.status === 'ACCEPTED_PENDING'
+              ? 'warning'
+              : 'info',
+          res.message,
+        );
+        await this.persistAndBroadcast(room);
+        break;
+      }
+
+      case 'career:resign_national_team': {
+        if (room.phase !== 'BETWEEN_ROUNDS') return;
+        const res = resignNationalTeam(room.world, manager);
+        if (!res.ok) {
+          return this.sendError(code, managerId, 'RESIGN_FAILED', res.reason);
+        }
+        this.sendToast(code, managerId, 'info', 'Você deixou o comando da Seleção.');
+        await this.persistAndBroadcast(room);
+        break;
+      }
+
+      case 'national:auto_call_up': {
+        if (!manager.nationalTeamId || room.phase !== 'BETWEEN_ROUNDS') return;
+        const nt = room.world.nationalTeams[manager.nationalTeamId];
+        if (!nt) return;
+        autoCallUpNationalTeam(nt, room.world.players);
+        this.sendToast(code, managerId, 'success', 'Convocação automática atualizada!');
+        await this.persistAndBroadcast(room);
+        break;
+      }
+
+      case 'national:call_up': {
+        if (!manager.nationalTeamId || room.phase !== 'BETWEEN_ROUNDS') return;
+        const nt = room.world.nationalTeams[manager.nationalTeamId];
+        if (!nt) return;
+        const check = validateNationalCallUp(nt, room.world.players, msg.squadPlayerIds);
+        if (!check.ok) {
+          return this.sendError(code, managerId, 'INVALID_CALLUP', check.reason);
+        }
+        nt.squadPlayerIds = [...msg.squadPlayerIds];
+        const squadSet = new Set(nt.squadPlayerIds);
+        if (!nt.lineup.every((id) => squadSet.has(id))) {
+          autoCallUpNationalTeam(nt, room.world.players);
+        }
+        await this.persistAndBroadcast(room);
+        break;
+      }
+
+      case 'national:update_lineup': {
+        if (!manager.nationalTeamId || room.phase !== 'BETWEEN_ROUNDS') return;
+        const nt = room.world.nationalTeams[manager.nationalTeamId];
+        if (!nt) return;
+        const check = validateNationalLineupChange(
+          nt,
+          room.world.players,
+          msg.lineup,
+          msg.bench,
+        );
+        if (!check.ok) {
+          return this.sendError(code, managerId, 'INVALID_LINEUP', check.reason);
+        }
+        nt.lineup = [...msg.lineup];
+        nt.bench = [...msg.bench];
+        await this.persistAndBroadcast(room);
+        break;
+      }
+
+      case 'national:update_tactics': {
+        if (!manager.nationalTeamId || room.phase !== 'BETWEEN_ROUNDS') return;
+        const nt = room.world.nationalTeams[manager.nationalTeamId];
+        if (!nt) return;
+        nt.tactics = { ...msg.tactics };
+        await this.persistAndBroadcast(room);
+        break;
+      }
+
       case 'round:toggle_ready': {
         if (room.phase !== 'BETWEEN_ROUNDS') return;
         manager.ready = msg.ready;
@@ -562,24 +669,33 @@ export class RoomManager {
       }
 
       case 'match:substitute': {
-        if (room.phase !== 'MATCHDAY_LIVE' || !room.live || !manager.clubId) return;
+        if (room.phase !== 'MATCHDAY_LIVE' || !room.live) return;
         const match = room.live.matches[msg.fixtureId];
         if (!match) return;
+        const managedId = match.isNationalMatch
+          ? manager.nationalTeamId
+          : manager.clubId;
+        if (!managedId) return;
+
         const side =
-          match.home.clubId === manager.clubId
+          match.home.clubId === managedId
             ? 'home'
-            : match.away.clubId === manager.clubId
+            : match.away.clubId === managedId
               ? 'away'
               : null;
         if (!side) return;
 
-        const club = room.world.clubs[manager.clubId]!;
+        const team = match.isNationalMatch
+          ? room.world.nationalTeams[managedId]
+          : room.world.clubs[managedId];
+        if (!team) return;
+
         const res = applyLiveSubstitution(
           match,
           side,
           msg.outPlayerId,
           msg.inPlayerId,
-          club.name,
+          team.name,
           room.world.players,
         );
         if (!res.ok) {
@@ -590,13 +706,18 @@ export class RoomManager {
       }
 
       case 'match:change_tactics': {
-        if (room.phase !== 'MATCHDAY_LIVE' || !room.live || !manager.clubId) return;
+        if (room.phase !== 'MATCHDAY_LIVE' || !room.live) return;
         const match = room.live.matches[msg.fixtureId];
         if (!match) return;
+        const managedId = match.isNationalMatch
+          ? manager.nationalTeamId
+          : manager.clubId;
+        if (!managedId) return;
+
         const side =
-          match.home.clubId === manager.clubId
+          match.home.clubId === managedId
             ? 'home'
-            : match.away.clubId === manager.clubId
+            : match.away.clubId === managedId
               ? 'away'
               : null;
         if (!side) return;
@@ -605,9 +726,10 @@ export class RoomManager {
         if (!res.ok) {
           return this.sendError(code, managerId, 'TACTICS_FAILED', res.reason);
         }
-        // Persist tactics preference onto club too
-        const club = room.world.clubs[manager.clubId];
-        if (club) club.tactics = { ...msg.tactics };
+        const team = match.isNationalMatch
+          ? room.world.nationalTeams[managedId]
+          : room.world.clubs[managedId];
+        if (team) team.tactics = { ...msg.tactics };
         this.broadcastRoomState(room);
         break;
       }
@@ -760,6 +882,11 @@ export class RoomManager {
         .filter((m) => !m.aiTakeover && m.clubId)
         .map((m) => m.clubId!),
     );
+    const humanNtIds = new Set(
+      Object.values(room.managers)
+        .filter((m) => !m.aiTakeover && m.nationalTeamId)
+        .map((m) => m.nationalTeamId!),
+    );
 
     const isInstant = room.live.effectiveSpeed === 'INSTANT';
     const steps = isInstant ? 90 : 1;
@@ -770,11 +897,16 @@ export class RoomManager {
       for (const match of Object.values(room.live.matches)) {
         if (match.finished) continue;
         anyUnfinished = true;
-        const home = room.world.clubs[match.home.clubId]!;
-        const away = room.world.clubs[match.away.clubId]!;
+        const home = match.isNationalMatch
+          ? room.world.nationalTeams[match.home.clubId]!
+          : room.world.clubs[match.home.clubId]!;
+        const away = match.isNationalMatch
+          ? room.world.nationalTeams[match.away.clubId]!
+          : room.world.clubs[match.away.clubId]!;
+        const humanSet = match.isNationalMatch ? humanNtIds : humanClubIds;
         stepMatchMinute(match, home, away, room.world.players, rng, {
-          home: !humanClubIds.has(home.id),
-          away: !humanClubIds.has(away.id),
+          home: !humanSet.has(home.id),
+          away: !humanSet.has(away.id),
         });
       }
 
@@ -823,23 +955,36 @@ export class RoomManager {
     }
   }
 
+  private normalizeLegacyRoom(room: RoomState): void {
+    room.world.nationalTeams ??= {};
+    room.world.jobOffers ??= {};
+    room.world.roundLabels ??= {};
+    for (const c of Object.values(room.world.clubs)) {
+      c.country ??= 'BR';
+    }
+    for (const p of Object.values(room.world.players)) {
+      p.nationality ??= 'BR';
+    }
+    for (const m of Object.values(room.managers)) {
+      m.connected = false;
+      m.nationalTeamId ??= null;
+      m.careerHistory ??= [];
+    }
+    if (room.phase === 'MATCHDAY_LIVE') {
+      room.live ??= null;
+      if (room.live) {
+        room.live.halftimePaused = false;
+      }
+    }
+  }
+
   private async getOrLoadRoom(code: string): Promise<RoomState | null> {
     const cached = this.rooms.get(code);
     if (cached) return cached;
     const loaded = await this.repo.load(code);
     if (!loaded) return null;
 
-    // Reset transient connection states after server cold-start/restart
-    for (const m of Object.values(loaded.managers)) {
-      m.connected = false;
-    }
-    if (loaded.phase === 'MATCHDAY_LIVE') {
-      // If server restarted mid-match, pause safely so players can resume
-      loaded.live ??= null;
-      if (loaded.live) {
-        loaded.live.halftimePaused = false;
-      }
-    }
+    this.normalizeLegacyRoom(loaded);
     this.rooms.set(code, loaded);
     return loaded;
   }
@@ -872,6 +1017,14 @@ export class RoomManager {
       }
     }
 
+    // Conflict C6 privacy: show only the viewer's own job offers
+    const visibleJobOffers: Record<string, JobOffer> = {};
+    for (const [id, jo] of Object.entries(room.world.jobOffers ?? {})) {
+      if (jo.managerId === viewerManagerId) {
+        visibleJobOffers[id] = jo;
+      }
+    }
+
     return {
       code: room.code,
       name: room.name,
@@ -884,11 +1037,14 @@ export class RoomManager {
         totalRounds: room.world.totalRounds,
         seasonEnded: room.world.seasonEnded,
         clubs: room.world.clubs,
+        nationalTeams: room.world.nationalTeams ?? {},
         players: room.world.players,
         competitions: room.world.competitions,
         fixtures: room.world.fixtures,
         roundFixtureIds: room.world.roundFixtureIds,
+        roundLabels: room.world.roundLabels ?? {},
         offers: visibleOffers,
+        jobOffers: visibleJobOffers,
         news: room.world.news,
         championsHistory: room.world.championsHistory,
       },

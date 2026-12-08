@@ -1,4 +1,4 @@
-import { Check, Copy, LogOut, ShieldAlert, Users, Wifi, WifiOff } from 'lucide-react';
+import { Check, Copy, Flag, LogOut, ShieldAlert, Users, Wifi, WifiOff } from 'lucide-react';
 import { useState } from 'react';
 import type { ClientRoomState, ClientMessage } from '@footbras/shared';
 import { formatCurrency, getContrastTextColor } from '../lib/format';
@@ -15,11 +15,17 @@ export function TopBar({ room, wsStatus, onSend, onLeave }: TopBarProps) {
   const [copied, setCopied] = useState(false);
   const viewer = room.managers[room.viewerManagerId];
   const club = viewer?.clubId ? room.world.clubs[viewer.clubId] : undefined;
-  const headerBg = club?.primaryColor ?? '#065F46';
+  const nationalTeam = viewer?.nationalTeamId
+    ? room.world.nationalTeams?.[viewer.nationalTeamId]
+    : undefined;
+  const headerBg = club?.primaryColor ?? nationalTeam?.primaryColor ?? '#065F46';
   const headerText = getContrastTextColor(headerBg);
 
   const availableCash = club ? Math.max(0, club.cash - club.reservedFunds) : 0;
   const managersList = Object.values(room.managers);
+  const roundLabel =
+    room.world.roundLabels?.[room.world.currentRound] ??
+    `Rodada ${room.world.currentRound}/${room.world.totalRounds}`;
 
   const handleCopyCode = async () => {
     try {
@@ -33,7 +39,6 @@ export function TopBar({ room, wsStatus, onSend, onLeave }: TopBarProps) {
 
   return (
     <header className="sticky top-0 z-30 border-b border-slate-800 shadow-lg">
-      {/* Club-themed classic Brasfoot banner */}
       <div
         className="px-4 py-3 transition-colors"
         style={{ backgroundColor: headerBg, color: headerText }}
@@ -55,18 +60,24 @@ export function TopBar({ room, wsStatus, onSend, onLeave }: TopBarProps) {
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
                 <h1 className="truncate text-lg font-extrabold tracking-tight">
-                  {club ? club.name : room.name}
+                  {club ? club.name : room.phase === 'LOBBY' ? room.name : 'Sem Clube (Desempregado)'}
                 </h1>
                 {club && (
                   <span className="rounded-md bg-black/25 px-2 py-0.5 text-xs font-bold uppercase">
                     Série {club.division}
                   </span>
                 )}
+                {nationalTeam && (
+                  <span className="inline-flex items-center gap-1 rounded-md bg-black/30 px-2 py-0.5 text-xs font-bold">
+                    <Flag className="h-3 w-3" />
+                    {nationalTeam.shortName}
+                  </span>
+                )}
                 <span className="rounded-md bg-black/20 px-2 py-0.5 text-xs font-semibold">
-                  Temp. {room.world.seasonYear} • Rodada {room.world.currentRound}/{room.world.totalRounds}
+                  {room.world.seasonYear} • R{room.world.currentRound}/{room.world.totalRounds} ({roundLabel})
                 </span>
               </div>
-              {club && (
+              {club ? (
                 <div className="mt-0.5 flex flex-wrap items-center gap-x-4 gap-y-0.5 text-xs opacity-90 tabular-nums">
                   <span>
                     Caixa livre: <strong>{formatCurrency(availableCash)}</strong>
@@ -80,7 +91,11 @@ export function TopBar({ room, wsStatus, onSend, onLeave }: TopBarProps) {
                     Confiança: <strong>{club.boardConfidence}%</strong>
                   </span>
                 </div>
-              )}
+              ) : room.phase !== 'LOBBY' ? (
+                <p className="mt-0.5 text-xs font-bold opacity-95">
+                  Acesse a aba &quot;Carreira &amp; Seleção&quot; para aceitar uma proposta de clube.
+                </p>
+              ) : null}
             </div>
           </div>
 
@@ -146,6 +161,9 @@ export function TopBar({ room, wsStatus, onSend, onLeave }: TopBarProps) {
             </span>
             {managersList.map((m) => {
               const mClub = m.clubId ? room.world.clubs[m.clubId] : undefined;
+              const mNt = m.nationalTeamId
+                ? room.world.nationalTeams?.[m.nationalTeamId]
+                : undefined;
               return (
                 <span
                   key={m.id}
@@ -165,6 +183,11 @@ export function TopBar({ room, wsStatus, onSend, onLeave }: TopBarProps) {
                   <span>{m.name}</span>
                   {mClub && (
                     <span className="text-[11px] opacity-75">({mClub.shortName})</span>
+                  )}
+                  {mNt && (
+                    <span className="text-[10px] text-amber-300 font-bold">
+                      [{mNt.shortName}]
+                    </span>
                   )}
                   {m.aiTakeover && (
                     <span className="text-[10px] uppercase text-amber-400">IA</span>

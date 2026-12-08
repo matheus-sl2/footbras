@@ -1,0 +1,44 @@
+{
+  "foreignClubs": [
+    { "id": "river-plate", "name": "River Plate", "shortName": "RIV", "country": "AR", "primaryColor": "#D91E18", "secondaryColor": "#FFFFFF", "reputation": 90, "stadiumName": "Mâs Monumental", "stadiumCapacity": 84567, "initialCash": 30000000 },
+    { "id": "boca-juniors", "name": "Boca Juniors", "shortName": "BOC", "country": "AR", "primaryColor": "#003B73", "secondaryColor": "#FACC15", "reputation": 87, "stadiumName": "La Bombonera", "stadiumCapacity": 57200, "initialCash": 25000000 },
+    { "id": "racing-ar", "name": "Racing Club", "shortName": "RAC", "country": "AR", "primaryColor": "#38BDF8", "secondaryColor": "#FFFFFF", "reputation": 85, "stadiumName": "El Cilindro", "stadiumCapacity": 55880, "initialCash": 19000000 },
+    { "id": "estudiantes", "name": "Estudiantes", "shortName": "EST", "country": "AR", "primaryColor": "#DC2626", "secondaryColor": "#FFFFFF", "reputation": 82, "stadiumName": "Jorge Luis Hirschi", "stadiumCapacity": 32530, "initialCash": 14000000 },
+    { "id": "talleres", "name": "Talleres", "shortName": "TAL", "country": "AR", "primaryColor": "#1E3A8A", "secondaryColor": "#FFFFFF", "reputation": 80, "stadiumName": "Mario Kempes", "stadiumCapacity": 57000, "initialCash": 13000000 },
+    { "id": "velez", "name": "Vélez Sarsfield", "shortName": "VEL", "country": "AR", "primaryColor": "#1D4ED8", "secondaryColor": "#FFFFFF", "reputation": 81, "stadiumName": "José Amalfitani", "stadiumCapacity": 49540, "initialCash": 13500000 },
+    { "id": "san-lorenzo", "name": "San Lorenzo", "shortName": "SLO", "country": "AR", "primaryColor": "#1E3A8A", "secondaryColor": "#DC2626", "reputation": 78, "stadiumName": "Nuevo Gasómetro", "stadiumCapacity": 47964, "initialCash": 11000000 },
+    { "id": "lanus", "name": "Lanús", "shortName": "LAN", "country": "AR", "primaryColor": "#7F1D1D", "secondaryColor": "#FFFFFF", "reputation": 77, "stadiumName": "La Fortaleza", "stadiumCapacity": 47027, "initialCash": 10000000 },
+
+    { "id": "penarol", "name": "Peñarol", "shortName": "PEN", "country": "UY", "primaryColor": "#FACC15", "secondaryColor": "#111111", "reputation": 84, "stadiumName": "Campeón del Siglo", "stadiumCapacity": 40700, "initialCash": 14000000 },
+    { "id": "nacional-uy", "name": "Nacional-URU", "shortName": "NAC", "country": "UY", "primaryColor": "#1D4ED8", "secondaryColor": "#DC2626", "reputation": 82, "stadiumName": "Gran Parque Central", "stadiumCapacity": 34000, "initialCash": 13000000 },
+    { "id": "defensor-sp", "name": "Defensor Sporting", "shortName": "DEF", "country": "UY", "primaryColor": "#6D28D9", "secondaryColor": "#FFFFFF", "reputation": 74, "stadiumName": "Luis Franzini", "stadiumCapacity": 16000, "initialCash": 7000000 },
+
+    { "id": "atletico-nacional", "name": "Atlético Nacional", "shortName": "ATN", "country": "CO", "primaryColor": "#15803D", "secondaryColor": "#FFFFFF", "reputation": 82, "stadiumName": "Atanasio Girardot", "stadiumCapacity": 44826, "initialCash": 14000000 },
+    { "id": "millonarios", "name": "Millonarios", "shortName": "MIL", "country": "CO", "primaryColor": "#1E40AF", "secondaryColor": "#FFFFFF", "reputation": 80, "stadiumName": "El Campín", "stadiumCapacity": 39512, "initialCash": 12000000 },
+    { "id": "junior", "name": "Junior Barranquilla", "shortName": "JUN", "country": "CO", "primaryColor": "#DC2626", "secondaryColor": "#1D4ED8", "reputation": 78, "stadiumName": "Metropolitano", "stadiumCapacity": 46692, "initialCash": 11000000 },
+    { "id": "america-cali", "name": "América de Cali", "shortName": "AMC", "country": "CO", "primaryColor": "#B91C1C", "secondaryColor": "#FFFFFF", "reputation": 77, "stadiumName": "Pascual Guerrero", "stadiumCapacity": 38588, "initialCash": 10000000 },
+
+    { "id": "colo-colo", "name": "Colo-Colo", "shortName": "COL", "country": "CL", "primaryColor": "#1F2937", "secondaryColor": "#FFFFFF", "reputation": 81, "stadiumName": "Monumental David Arellano", "stadiumCapacity": 43667, "initialCash": 13000000 },
+    { "id": "univ-chile", "name": "Universidad de Chile", "shortName": "UCH", "country": "CL", "primaryColor": "#1D4ED8", "secondaryColor": "#DC2626", "reputation": 78, "stadiumName": "Nacional de Chile", "stadiumCapacity": 48665, "initialCash": 11000000 },
+    { "id": "univ-catolica", "name": "Universidad Católica", "shortName": "UCA", "country": "CL", "primaryColor": "#0284C7", "secondaryColor": "#FFFFFF", "reputation": 76, "stadiumName": "San Carlos de Apoquindo", "stadiumCapacity": 20000, "initialCash": 9500000 },
+
+    { "id": "olimpia", "name": "Olimpia", "shortName": "OLI", "country": "PY", "primaryColor": "#18181B", "secondaryColor": "#FFFFFF", "reputation": 81, "stadiumName": "Defensores del Chaco", "stadiumCapacity": 42354, "initialCash": 12000000 },
+    { "id": "cerro-porteno", "name": "Cerro Porteño", "shortName": "CER", "country": "PY", "primaryColor": "#B91C1C", "secondaryColor": "#1D4ED8", "reputation": 79, "stadiumName": "La Nueva Olla", "stadiumCapacity": 45000, "initialCash": 11500000 },
+    { "id": "libertad", "name": "Libertad", "shortName": "LIB", "country": "PY", "primaryColor": "#27272A", "secondaryColor": "#FFFFFF", "reputation": 78, "stadiumName": "La Huerta", "stadiumCapacity": 14000, "initialCash": 11000000 },
+
+    { "id": "ldu-quito", "name": "LDU Quito", "shortName": "LDU", "country": "EC", "primaryColor": "#1E293B", "secondaryColor": "#DC2626", "reputation": 81, "stadiumName": "Rodrigo Paz Delgado", "stadiumCapacity": 41575, "initialCash": 12500000 },
+    { "id": "ind-del-valle", "name": "Independiente del Valle", "shortName": "IDV", "country": "EC", "primaryColor": "#1E3A8A", "secondaryColor": "#EC4899", "reputation": 82, "stadiumName": "Banco Guayaquil", "stadiumCapacity": 12000, "initialCash": 14000000 },
+    { "id": "barcelona-ec", "name": "Barcelona-EQU", "shortName": "BAR", "country": "EC", "primaryColor": "#EAB308", "secondaryColor": "#DC2626", "reputation": 78, "stadiumName": "Monumental Isidro Romero", "stadiumCapacity": 59283, "initialCash": 11000000 },
+    { "id": "emelec", "name": "Emelec", "shortName": "EME", "country": "EC", "primaryColor": "#0284C7", "secondaryColor": "#FFFFFF", "reputation": 74, "stadiumName": "George Capwell", "stadiumCapacity": 40020, "initialCash": 8500000 },
+
+    { "id": "universitario", "name": "Universitario", "shortName": "UNI", "country": "PE", "primaryColor": "#991B1B", "secondaryColor": "#FEF3C7", "reputation": 76, "stadiumName": "Monumental de Lima", "stadiumCapacity": 80093, "initialCash": 9500000 },
+    { "id": "alianza-lima", "name": "Alianza Lima", "shortName": "ALI", "country": "PE", "primaryColor": "#1E3A8A", "secondaryColor": "#FFFFFF", "reputation": 76, "stadiumName": "Alejandro Villanueva", "stadiumCapacity": 33938, "initialCash": 9500000 },
+    { "id": "sporting-cristal", "name": "Sporting Cristal", "shortName": "SCR", "country": "PE", "primaryColor": "#0EA5E9", "secondaryColor": "#FFFFFF", "reputation": 75, "stadiumName": "Alberto Gallardo", "stadiumCapacity": 11600, "initialCash": 8500000 },
+
+    { "id": "bolivar", "name": "Bolívar", "shortName": "BOL", "country": "BO", "primaryColor": "#0284C7", "secondaryColor": "#FFFFFF", "reputation": 76, "stadiumName": "Hernando Siles", "stadiumCapacity": 41143, "initialCash": 8500000 },
+    { "id": "the-strongest", "name": "The Strongest", "shortName": "STR", "country": "BO", "primaryColor": "#CA8A04", "secondaryColor": "#111111", "reputation": 74, "stadiumName": "Hernando Siles", "stadiumCapacity": 41143, "initialCash": 7500000 },
+
+    { "id": "deportivo-tachira", "name": "Deportivo Táchira", "shortName": "TAC", "country": "VE", "primaryColor": "#CA8A04", "secondaryColor": "#111111", "reputation": 72, "stadiumName": "Pueblo Nuevo", "stadiumCapacity": 38755, "initialCash": 6500000 },
+    { "id": "caracas", "name": "Caracas FC", "shortName": "CAR", "country": "VE", "primaryColor": "#B91C1C", "secondaryColor": "#111111", "reputation": 71, "stadiumName": "Olímpico de la UCV", "stadiumCapacity": 20900, "initialCash": 6000000 }
+  ]
+}

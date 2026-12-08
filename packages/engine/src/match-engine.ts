@@ -1,5 +1,4 @@
 import type {
-  Club,
   ClubTactics,
   Fixture,
   MatchEvent,
@@ -11,6 +10,18 @@ import type {
 } from '@footbras/shared';
 import { FORMATION_SLOTS } from './lineup.js';
 import type { Rng } from './rng.js';
+
+export interface TeamLike {
+  id: string;
+  name: string;
+  shortName: string;
+  reputation: number;
+  stadiumCapacity: number;
+  ticketPrice: number;
+  lineup: string[];
+  bench: string[];
+  tactics: ClubTactics;
+}
 
 export interface SectorStrengths {
   gol: number;
@@ -25,7 +36,6 @@ function getPreferredPositionBonus(
   slotWeights: Record<Position, number>,
 ): number {
   if (slotWeights[player.position] > 0) return 1.0;
-  // Mild penalty when improvised out of position
   return 0.84;
 }
 
@@ -86,7 +96,6 @@ export function calculateTeamSectorStrengths(
   let mid = midCount > 0 ? midSum / midCount : 45;
   let atk = atkCount > 0 ? atkSum / atkCount : 45;
 
-  // Red card penalty (missing players reduce all outfield sectors)
   const missingPlayers = Math.max(0, 11 - onPitchPlayers.length);
   if (missingPlayers > 0) {
     const penalty = Math.max(0.55, 1 - missingPlayers * 0.12);
@@ -95,7 +104,6 @@ export function calculateTeamSectorStrengths(
     atk *= penalty;
   }
 
-  // Tactical style modifiers
   if (team.tactics.style === 'OFENSIVO') {
     atk *= 1.11;
     mid *= 1.02;
@@ -106,7 +114,6 @@ export function calculateTeamSectorStrengths(
     atk *= 0.89;
   }
 
-  // Marking modifier
   if (team.tactics.marking === 'PESADA') {
     def *= 1.05;
     mid *= 1.03;
@@ -114,7 +121,6 @@ export function calculateTeamSectorStrengths(
     def *= 0.97;
   }
 
-  // Home advantage (classic Brasfoot factor)
   if (isHome) {
     gol *= 1.03;
     def *= 1.04;
@@ -122,23 +128,23 @@ export function calculateTeamSectorStrengths(
     atk *= 1.06;
   }
 
-  const overall = (gol * 0.15 + def * 0.28 + mid * 0.30 + atk * 0.27);
+  const overall = gol * 0.15 + def * 0.28 + mid * 0.30 + atk * 0.27;
   return { gol, def, mid, atk, overall };
 }
 
 export function createMatchLiveState(
   fixture: Fixture,
-  homeClub: Club,
-  awayClub: Club,
+  homeClub: TeamLike,
+  awayClub: TeamLike,
   players: Record<string, Player>,
   rng: Rng,
 ): MatchLiveState {
   const occupancyBase = 0.35 + (homeClub.reputation / 100) * 0.45 + rng.next() * 0.15;
   const occupancy = Math.min(0.98, Math.max(0.22, occupancyBase));
   const attendance = Math.round(homeClub.stadiumCapacity * occupancy);
-  const ticketRevenue = attendance * homeClub.ticketPrice;
+  const ticketRevenue = fixture.isNationalMatch ? 0 : attendance * homeClub.ticketPrice;
 
-  const createTeamLive = (club: Club): MatchTeamLiveState => ({
+  const createTeamLive = (club: TeamLike): MatchTeamLiveState => ({
     clubId: club.id,
     onPitch: [...club.lineup],
     bench: club.bench.filter((id) => Boolean(players[id])),
@@ -155,6 +161,8 @@ export function createMatchLiveState(
     competitionId: fixture.competitionId,
     cupStage: fixture.cupStage,
     leg: fixture.leg,
+    isSingleLeg: fixture.isSingleLeg,
+    isNationalMatch: fixture.isNationalMatch,
     firstLegHomeGoals: fixture.firstLegHomeGoals,
     firstLegAwayGoals: fixture.firstLegAwayGoals,
     minute: 0,
@@ -253,7 +261,7 @@ function pickCardCandidate(
 export function runAISubstitutionIfNeeded(
   match: MatchLiveState,
   side: 'home' | 'away',
-  club: Club,
+  club: TeamLike,
   players: Record<string, Player>,
 ): MatchEvent | null {
   const team = side === 'home' ? match.home : match.away;
@@ -354,8 +362,8 @@ export function applyLiveTactics(
 
 function resolvePenaltyShootout(
   match: MatchLiveState,
-  homeClub: Club,
-  awayClub: Club,
+  homeClub: TeamLike,
+  awayClub: TeamLike,
   players: Record<string, Player>,
   rng: Rng,
 ): PenaltyShootout {
@@ -368,19 +376,14 @@ function resolvePenaltyShootout(
     .filter((p): p is Player => Boolean(p))
     .sort((a, b) => b.strength - a.strength);
 
-  const homeGk =
-    homeTakers.find((p) => p.position === 'GOL')?.strength ?? 60;
-  const awayGk =
-    awayTakers.find((p) => p.position === 'GOL')?.strength ?? 60;
+  const homeGk = homeTakers.find((p) => p.position === 'GOL')?.strength ?? 60;
+  const awayGk = awayTakers.find((p) => p.position === 'GOL')?.strength ?? 60;
 
   let homeScore = 0;
   let awayScore = 0;
   const kicks: PenaltyShootout['kicks'] = [];
 
-  const takeKick = (
-    side: 'home' | 'away',
-    takerIdx: number,
-  ): boolean => {
+  const takeKick = (side: 'home' | 'away', takerIdx: number): boolean => {
     const takers = side === 'home' ? homeTakers : awayTakers;
     const gk = side === 'home' ? awayGk : homeGk;
     const taker = takers[takerIdx % takers.length];
@@ -398,7 +401,6 @@ function resolvePenaltyShootout(
     return scored;
   };
 
-  // Best of 5
   for (let i = 0; i < 5; i++) {
     takeKick('home', i);
     const remainingHome = 5 - (i + 1);
@@ -413,7 +415,6 @@ function resolvePenaltyShootout(
     }
   }
 
-  // Sudden death
   let round = 5;
   while (homeScore === awayScore && round < 20) {
     takeKick('home', round);
@@ -431,15 +432,20 @@ function resolvePenaltyShootout(
 
 function determineCupWinnerIfKnockoutEnded(
   match: MatchLiveState,
-  homeClub: Club,
-  awayClub: Club,
+  homeClub: TeamLike,
+  awayClub: TeamLike,
   players: Record<string, Player>,
   rng: Rng,
 ): void {
-  if (!match.cupStage) return;
+  if (!match.cupStage || match.cupStage === 'GRUPOS') return;
 
-  // Single-leg match (FASE_1, FASE_2)
-  if (!match.leg || (match.cupStage === 'FASE_1' || match.cupStage === 'FASE_2')) {
+  const isSingleMatch =
+    Boolean(match.isSingleLeg) ||
+    !match.leg ||
+    match.cupStage === 'FASE_1' ||
+    match.cupStage === 'FASE_2';
+
+  if (isSingleMatch) {
     if (match.homeGoals > match.awayGoals) {
       match.winnerClubId = homeClub.id;
     } else if (match.awayGoals > match.homeGoals) {
@@ -460,14 +466,11 @@ function determineCupWinnerIfKnockoutEnded(
     return;
   }
 
-  // Two-legged tie: leg 1 does not decide winner
   if (match.leg === 1) {
     match.winnerClubId = null;
     return;
   }
 
-  // Leg 2: leg1 was played at current awayClub's home!
-  // firstLegHomeGoals = awayClub goals in leg 1; firstLegAwayGoals = homeClub goals in leg 1
   const homeAggregate = match.homeGoals + (match.firstLegAwayGoals ?? 0);
   const awayAggregate = match.awayGoals + (match.firstLegHomeGoals ?? 0);
 
@@ -492,8 +495,8 @@ function determineCupWinnerIfKnockoutEnded(
 
 export function stepMatchMinute(
   match: MatchLiveState,
-  homeClub: Club,
-  awayClub: Club,
+  homeClub: TeamLike,
+  awayClub: TeamLike,
   players: Record<string, Player>,
   rng: Rng,
   aiManagedSides: { home: boolean; away: boolean },
@@ -503,7 +506,6 @@ export function stepMatchMinute(
   match.minute += 1;
   const minute = match.minute;
 
-  // Energy drain per minute
   const drainSide = (team: MatchTeamLiveState) => {
     const drain =
       team.tactics.marking === 'PESADA'
@@ -521,7 +523,6 @@ export function stepMatchMinute(
   drainSide(match.home);
   drainSide(match.away);
 
-  // AI substitutions around minutes 58-82
   if (minute >= 58 && minute <= 82 && minute % 6 === 0) {
     if (aiManagedSides.home) {
       runAISubstitutionIfNeeded(match, 'home', homeClub, players);
@@ -534,7 +535,6 @@ export function stepMatchMinute(
   const homeStr = calculateTeamSectorStrengths(match.home, players, true);
   const awayStr = calculateTeamSectorStrengths(match.away, players, false);
 
-  // Midfield tempo -> chance creation (~16-20 chances per match across both teams)
   const homeChanceProb = Math.min(
     0.16,
     Math.max(0.035, 0.085 + (homeStr.mid - awayStr.mid) * 0.0022),
@@ -546,7 +546,7 @@ export function stepMatchMinute(
 
   const tryAttack = (
     side: 'home' | 'away',
-    attackerClub: Club,
+    attackerClub: TeamLike,
     attTeam: MatchTeamLiveState,
     attStr: SectorStrengths,
     defStr: SectorStrengths,
@@ -598,8 +598,7 @@ export function stepMatchMinute(
   tryAttack('home', homeClub, match.home, homeStr, awayStr, homeChanceProb);
   tryAttack('away', awayClub, match.away, awayStr, homeStr, awayChanceProb);
 
-  // Cards (adjusted by marking intensity)
-  const tryCard = (side: 'home' | 'away', club: Club, team: MatchTeamLiveState) => {
+  const tryCard = (side: 'home' | 'away', club: TeamLike, team: MatchTeamLiveState) => {
     const cardProb =
       team.tactics.marking === 'PESADA'
         ? 0.036
@@ -611,7 +610,6 @@ export function stepMatchMinute(
     const offender = pickCardCandidate(team.onPitch, players, rng);
     if (!offender) return;
 
-    // Small direct red card chance
     if (rng.chance(0.055)) {
       team.onPitch = team.onPitch.filter((id) => id !== offender.id);
       team.sentOff.push(offender.id);
@@ -661,7 +659,6 @@ export function stepMatchMinute(
   tryCard('home', homeClub, match.home);
   tryCard('away', awayClub, match.away);
 
-  // Rare injury (~0.3% per minute)
   if (rng.chance(0.003)) {
     const side: 'home' | 'away' = rng.chance(0.5) ? 'home' : 'away';
     const club = side === 'home' ? homeClub : awayClub;
@@ -670,7 +667,6 @@ export function stepMatchMinute(
     if (injured && injured.position !== 'GOL') {
       injured.injuredMatches = rng.int(1, 3);
       team.injuredOut.push(injured.id);
-      // Try automatic replacement if bench has slot and subs < 5
       if (team.substitutionsMade < 5 && team.bench.length > 0) {
         const sub = team.bench
           .map((id) => players[id])

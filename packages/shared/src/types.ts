@@ -25,6 +25,8 @@ export type MarkingStyle = 'LEVE' | 'NORMAL' | 'PESADA';
 
 export type DivisionId = 'A' | 'B' | 'C' | 'D';
 
+export type ClubLeagueTier = DivisionId | 'EXT';
+
 export type MatchSpeed = 1 | 2 | 4 | 'INSTANT';
 
 export type RoomPhase =
@@ -43,6 +45,7 @@ export interface Player {
   id: string;
   name: string;
   clubId: string | null;
+  nationality: string;
   position: Position;
   age: number;
   strength: number;
@@ -66,7 +69,9 @@ export interface Club {
   name: string;
   shortName: string;
   state: string;
-  division: DivisionId;
+  country: string;
+  isForeign?: boolean;
+  division: ClubLeagueTier;
   primaryColor: string;
   secondaryColor: string;
   reputation: number;
@@ -83,11 +88,36 @@ export interface Club {
   lastWagesPaid: number;
 }
 
+export interface NationalTeam {
+  id: string;
+  name: string;
+  shortName: string;
+  countryCode: string;
+  primaryColor: string;
+  secondaryColor: string;
+  reputation: number;
+  stadiumName: string;
+  stadiumCapacity: number;
+  ticketPrice: number;
+  squadPlayerIds: string[];
+  lineup: string[];
+  bench: string[];
+  tactics: ClubTactics;
+  managerId: string | null;
+}
+
+export interface CareerEventEntry {
+  seasonYear: number;
+  round: number;
+  text: string;
+}
+
 export interface Manager {
   id: string;
   name: string;
   pinHash: string;
   clubId: string | null;
+  nationalTeamId: string | null;
   isHost: boolean;
   connected: boolean;
   ready: boolean;
@@ -95,6 +125,7 @@ export interface Manager {
   preferredSpeed: MatchSpeed;
   prestige: number;
   titlesWon: number;
+  careerHistory: CareerEventEntry[];
 }
 
 export type PublicManager = Omit<Manager, 'pinHash'>;
@@ -117,17 +148,55 @@ export interface TransferOffer {
   resolutionNote?: string;
 }
 
-export type CompetitionType = 'LEAGUE' | 'CUP';
+export type JobOfferTargetType = 'CLUB' | 'NATIONAL_TEAM';
+
+export type JobOfferReason =
+  | 'DEMISSAO'
+  | 'DESTAQUE'
+  | 'CONVITE_SELECAO'
+  | 'FIM_TEMPORADA';
+
+export type JobOfferStatus =
+  | 'PENDING'
+  | 'ACCEPTED_PENDING'
+  | 'ACCEPTED'
+  | 'REJECTED'
+  | 'CANCELLED'
+  | 'EXPIRED';
+
+export interface JobOffer {
+  id: string;
+  managerId: string;
+  targetType: JobOfferTargetType;
+  targetId: string;
+  targetName: string;
+  reason: JobOfferReason;
+  status: JobOfferStatus;
+  createdRound: number;
+  expiresRound: number;
+  message: string;
+}
+
+export type CompetitionType =
+  | 'LEAGUE'
+  | 'CUP'
+  | 'STATE'
+  | 'CONTINENTAL'
+  | 'NATIONAL';
 
 export interface Competition {
   id: string;
   name: string;
   type: CompetitionType;
   division?: DivisionId;
+  stateCode?: string;
   clubIds: string[];
+  groups?: Record<string, string[]>;
+  championClubId?: string | null;
 }
 
 export type CupStage =
+  | 'GRUPOS'
   | 'FASE_1'
   | 'FASE_2'
   | 'OITAVAS'
@@ -147,6 +216,9 @@ export interface Fixture {
   awayGoals: number;
   cupStage?: CupStage;
   leg?: 1 | 2;
+  isSingleLeg?: boolean;
+  groupName?: string;
+  isNationalMatch?: boolean;
   pairId?: string;
   firstLegHomeGoals?: number;
   firstLegAwayGoals?: number;
@@ -205,6 +277,8 @@ export interface MatchLiveState {
   competitionId: string;
   cupStage?: CupStage;
   leg?: 1 | 2;
+  isSingleLeg?: boolean;
+  isNationalMatch?: boolean;
   firstLegHomeGoals?: number;
   firstLegAwayGoals?: number;
   minute: number;
@@ -252,6 +326,10 @@ export interface SeasonChampionRecord {
   serieC: string;
   serieD: string;
   copaDoBrasil: string;
+  libertadores?: string;
+  sulAmericana?: string;
+  copaAmerica?: string;
+  stateChampions?: Record<string, string>;
 }
 
 export interface WorldState {
@@ -261,14 +339,19 @@ export interface WorldState {
   seasonEnded: boolean;
   seed: number;
   clubs: Record<string, Club>;
+  nationalTeams: Record<string, NationalTeam>;
   players: Record<string, Player>;
   competitions: Record<string, Competition>;
   fixtures: Record<string, Fixture>;
   roundFixtureIds: Record<number, string[]>;
+  roundLabels: Record<number, string>;
   cupNextStageSeeded: Record<string, boolean>;
   offers: Record<string, TransferOffer>;
+  jobOffers: Record<string, JobOffer>;
   news: NewsItem[];
   championsHistory: SeasonChampionRecord[];
+  nextSeasonLibertadoresIds?: string[];
+  nextSeasonSulAmericanaIds?: string[];
 }
 
 export interface LiveSessionState {
@@ -296,11 +379,14 @@ export interface ClientWorldState {
   totalRounds: number;
   seasonEnded: boolean;
   clubs: Record<string, Club>;
+  nationalTeams: Record<string, NationalTeam>;
   players: Record<string, Player>;
   competitions: Record<string, Competition>;
   fixtures: Record<string, Fixture>;
   roundFixtureIds: Record<number, string[]>;
+  roundLabels: Record<number, string>;
   offers: Record<string, TransferOffer>;
+  jobOffers: Record<string, JobOffer>;
   news: NewsItem[];
   championsHistory: SeasonChampionRecord[];
 }

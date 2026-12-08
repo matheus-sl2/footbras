@@ -1,6 +1,8 @@
 import type {
   Club,
+  ClubTactics,
   Formation,
+  NationalTeam,
   Player,
   Position,
   Trait,
@@ -40,12 +42,11 @@ function playerScore(player: Player): number {
   return player.strength * (0.65 + 0.35 * (player.energy / 100));
 }
 
-export function autoPickLineup(
-  club: Club,
-  players: Record<string, Player>,
+function pickLineupFromPool(
+  squad: Player[],
+  tactics: ClubTactics,
 ): { lineup: string[]; bench: string[] } {
-  const squad = getClubPlayers(club.id, players).filter(isPlayerAvailable);
-  const slots = FORMATION_SLOTS[club.tactics.formation];
+  const slots = FORMATION_SLOTS[tactics.formation];
   const selected = new Set<string>();
   const lineup: string[] = [];
 
@@ -66,7 +67,6 @@ export function autoPickLineup(
   pickByPosition('MEI', slots.MEI);
   pickByPosition('ATA', slots.ATA);
 
-  // Fill any remaining starter slots if a position lacked enough available players
   if (lineup.length < 11) {
     const remaining = squad
       .filter((p) => !selected.has(p.id) && p.position !== 'GOL')
@@ -78,7 +78,6 @@ export function autoPickLineup(
     }
   }
 
-  // Last resort if still < 11 (e.g. spare GK outfield)
   if (lineup.length < 11) {
     const remaining = squad
       .filter((p) => !selected.has(p.id))
@@ -93,14 +92,23 @@ export function autoPickLineup(
   const benchCandidates = squad
     .filter((p) => !selected.has(p.id))
     .sort((a, b) => {
-      // Ensure at least 1 reserve GK at the top if available
       if (a.position === 'GOL' && b.position !== 'GOL') return -1;
       if (b.position === 'GOL' && a.position !== 'GOL') return 1;
       return playerScore(b) - playerScore(a);
     });
 
-  const bench = benchCandidates.slice(0, 7).map((p) => p.id);
-  return { lineup, bench };
+  return {
+    lineup,
+    bench: benchCandidates.slice(0, 7).map((p) => p.id),
+  };
+}
+
+export function autoPickLineup(
+  club: Club,
+  players: Record<string, Player>,
+): { lineup: string[]; bench: string[] } {
+  const squad = getClubPlayers(club.id, players).filter(isPlayerAvailable);
+  return pickLineupFromPool(squad, club.tactics);
 }
 
 const YOUTH_FIRST_NAMES = [
@@ -142,8 +150,10 @@ function createEmergencyYouthPlayer(
         ? 53
         : club.division === 'C'
           ? 48
-          : 44;
-  const strength = Math.max(40, Math.min(64, baseStrength + rng.int(-3, 4)));
+          : club.division === 'EXT'
+            ? 62
+            : 44;
+  const strength = Math.max(40, Math.min(68, baseStrength + rng.int(-3, 4)));
   const trait: Trait = position === 'GOL' ? 'DEFESA' : 'VELOCIDADE';
   const salary = Math.round((strength * 450) / 100) * 100;
   const marketValue = strength * 12000;
@@ -152,6 +162,7 @@ function createEmergencyYouthPlayer(
     id: `youth-${club.id}-${Date.now()}-${suffix}-${rng.int(100, 999)}`,
     name: `${rng.pick(YOUTH_FIRST_NAMES)} ${rng.pick(YOUTH_LAST_NAMES)}`,
     clubId: club.id,
+    nationality: club.country ?? 'BR',
     position,
     age: rng.int(17, 19),
     strength,
@@ -205,7 +216,6 @@ export function ensureValidLineup(
     available.push(youth);
   }
 
-  // Keep valid existing lineup if complete, otherwise auto-pick
   const validExistingLineup = club.lineup.filter((id) => {
     const p = world.players[id];
     return p && p.clubId === club.id && isPlayerAvailable(p);
@@ -301,5 +311,167 @@ export function validateLineupChange(
     }
   }
 
+  return { ok: true };
+}
+
+/**
+ * National Team squad call-up & lineup helpers (never alters player.clubId)
+ */
+export function autoCallUpNationalTeam(
+  team: NationalTeam,
+  players: Record<string, Player>,
+): string[] {
+  const pool = Object.values(players)
+    .filter((p) => (p.nationality || 'BR') === team.countryCode)
+    .sort((a, b) => b.strength - a.strength);
+
+  const selected = new Set<string>();
+  const quotas: Array<[Position, number]> = [
+    ['GOL', 3],
+    ['ZAG', 4],
+    ['LAT', 4],
+    ['MEI', 6],
+    ['ATA', 6],
+  ];
+
+  for (const [pos, qty] of quotas) {
+    const byPos = pool.filter((p) => p.position === pos && !selected.has(p.id));
+    for (let i = 0; i < qty && i < byPos.length; i++) {
+      selected.add(byPos[i]!.id);
+    }
+  }
+
+  for (const p of pool) {
+    if (selected.size >= 23) break;
+    selected.add(p.id);
+  }
+
+  team.squadPlayerIds = Array.from(selected);
+  const picked = autoPickNationalLineup(team, players);
+  team.lineup = picked.lineup;
+  team.bench = picked.bench;
+  return team.squadPlayerIds;
+}
+
+export function autoPickNationalLineup(
+  team: NationalTeam,
+  players: Record<string, Player>,
+): { lineup: string[]; bench: string[] } {
+  const squad = team.squadPlayerIds
+    .map((id) => players[id])
+    .filter((p): p is Player => Boolean(p) && isPlayerAvailable(p));
+  return pickLineupFromPool(squad, team.tactics);
+}
+
+export function ensureValidNationalLineup(
+  team: NationalTeam,
+  world: WorldState,
+): void {
+  const validSquad = team.squadPlayerIds.filter((id) => Boolean(world.players[id]));
+  if (validSquad.length < 18) {
+    autoCallUpNationalTeam(team, world.players);
+    return;
+  }
+  team.squadPlayerIds = validSquad;
+
+  const squadSet = new Set(team.squadPlayerIds);
+  const validLineup = team.lineup.filter((id) => {
+    const p = world.players[id];
+    return p && squadSet.has(id) && isPlayerAvailable(p);
+  });
+  const validBench = team.bench.filter((id) => {
+    const p = world.players[id];
+    return p && squadSet.has(id) && isPlayerAvailable(p) && !validLineup.includes(id);
+  });
+  const hasGk = validLineup.some((id) => world.players[id]?.position === 'GOL');
+
+  if (validLineup.length === 11 && hasGk) {
+    team.lineup = validLineup;
+    team.bench = validBench.slice(0, 7);
+  } else {
+    const picked = autoPickNationalLineup(team, world.players);
+    team.lineup = picked.lineup;
+    team.bench = picked.bench;
+  }
+}
+
+export function validateNationalCallUp(
+  team: NationalTeam,
+  players: Record<string, Player>,
+  squadPlayerIds: string[],
+): { ok: true } | { ok: false; reason: string } {
+  if (squadPlayerIds.length < 18 || squadPlayerIds.length > 26) {
+    return {
+      ok: false,
+      reason: 'A convocação deve ter entre 18 e 26 jogadores.',
+    };
+  }
+  const seen = new Set<string>();
+  let gk = 0;
+  for (const id of squadPlayerIds) {
+    if (seen.has(id)) {
+      return { ok: false, reason: 'Jogador repetido na convocação.' };
+    }
+    seen.add(id);
+    const p = players[id];
+    if (!p || (p.nationality || 'BR') !== team.countryCode) {
+      return {
+        ok: false,
+        reason: `Todos os convocados precisam ter nacionalidade ${team.countryCode}.`,
+      };
+    }
+    if (p.position === 'GOL') gk++;
+  }
+  if (gk < 2) {
+    return {
+      ok: false,
+      reason: 'Convoque pelo menos 2 goleiros.',
+    };
+  }
+  return { ok: true };
+}
+
+export function validateNationalLineupChange(
+  team: NationalTeam,
+  players: Record<string, Player>,
+  lineup: string[],
+  bench: string[],
+): { ok: true } | { ok: false; reason: string } {
+  if (lineup.length !== 11) {
+    return {
+      ok: false,
+      reason: 'A escalação titular precisa ter exatamente 11 jogadores.',
+    };
+  }
+  if (bench.length > 7) {
+    return { ok: false, reason: 'O banco comporta no máximo 7 jogadores.' };
+  }
+  const squadSet = new Set(team.squadPlayerIds);
+  const seen = new Set<string>();
+  let gk = 0;
+  for (const id of lineup) {
+    if (seen.has(id) || !squadSet.has(id)) {
+      return { ok: false, reason: 'Jogador inválido ou não convocado.' };
+    }
+    seen.add(id);
+    const p = players[id];
+    if (!p || !isPlayerAvailable(p)) {
+      return { ok: false, reason: 'Jogador suspenso/lesionado não pode jogar.' };
+    }
+    if (p.position === 'GOL') gk++;
+  }
+  if (gk < 1) {
+    return { ok: false, reason: 'Escale pelo menos 1 goleiro titular.' };
+  }
+  for (const id of bench) {
+    if (seen.has(id) || !squadSet.has(id)) {
+      return { ok: false, reason: 'Reserva inválido ou não convocado.' };
+    }
+    seen.add(id);
+    const p = players[id];
+    if (!p || !isPlayerAvailable(p)) {
+      return { ok: false, reason: 'Reserva suspenso/lesionado.' };
+    }
+  }
   return { ok: true };
 }

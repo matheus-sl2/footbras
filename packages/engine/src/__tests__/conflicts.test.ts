@@ -22,6 +22,7 @@ function makeManager(id: string, clubId: string, ready = false): Manager {
     name: id,
     pinHash: 'hash',
     clubId,
+    nationalTeamId: null,
     isHost: id === 'm1',
     connected: true,
     ready,
@@ -29,6 +30,7 @@ function makeManager(id: string, clubId: string, ready = false): Manager {
     preferredSpeed: 2,
     prestige: 50,
     titlesWon: 0,
+    careerHistory: [],
   };
 }
 

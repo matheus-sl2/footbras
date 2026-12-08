@@ -16,6 +16,12 @@ export type ClientMessage =
   | { type: 'transfer:cancel_offer'; offerId: string }
   | { type: 'transfer:respond_offer'; offerId: string; accept: boolean }
   | { type: 'transfer:toggle_list'; playerId: string; listed: boolean }
+  | { type: 'career:respond_job_offer'; offerId: string; accept: boolean }
+  | { type: 'career:resign_national_team' }
+  | { type: 'national:call_up'; squadPlayerIds: string[] }
+  | { type: 'national:auto_call_up' }
+  | { type: 'national:update_lineup'; lineup: string[]; bench: string[] }
+  | { type: 'national:update_tactics'; tactics: ClubTactics }
   | { type: 'round:toggle_ready'; ready: boolean }
   | { type: 'round:force_advance' }
   | { type: 'manager:set_ai_takeover'; targetManagerId: string; enabled: boolean }
