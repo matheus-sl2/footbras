@@ -1,5 +1,5 @@
-import { Building2, Newspaper, Ticket, Wallet } from 'lucide-react';
-import { useMemo } from 'react';
+import { Building2, Newspaper, Ticket, Trash2, Wallet } from 'lucide-react';
+import { useMemo, useState } from 'react';
 import type { ClientMessage, ClientRoomState } from '@footbras/shared';
 import { formatCurrency } from '../lib/format';
 
@@ -9,6 +9,7 @@ interface ClubTabProps {
 }
 
 export function ClubTab({ room, onSend }: ClubTabProps) {
+  const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null);
   const viewer = room.managers[room.viewerManagerId];
   const club = viewer?.clubId ? room.world.clubs[viewer.clubId] : undefined;
 
@@ -98,33 +99,70 @@ export function ClubTab({ room, onSend }: ClubTabProps) {
               Se algum amigo cair, você pode ativar o modo IA temporário para não travar a rodada.
             </p>
             <div className="space-y-2">
-              {Object.values(room.managers)
-                .filter((m) => !m.isHost)
-                .map((m) => (
-                  <div
-                    key={m.id}
-                    className="flex items-center justify-between gap-2 text-xs"
-                  >
-                    <span className="font-bold text-white">{m.name}</span>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onSend({
-                          type: 'manager:set_ai_takeover',
-                          targetManagerId: m.id,
-                          enabled: !m.aiTakeover,
-                        })
-                      }
-                      className={`rounded-lg px-2.5 py-1 font-bold cursor-pointer ${
-                        m.aiTakeover
-                          ? 'bg-amber-500 text-slate-950'
-                          : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
-                      }`}
+              {Object.values(room.managers).filter((m) => !m.isHost).length === 0 ? (
+                <p className="text-xs text-slate-500">Nenhum outro técnico na sala.</p>
+              ) : (
+                Object.values(room.managers)
+                  .filter((m) => !m.isHost)
+                  .map((m) => (
+                    <div
+                      key={m.id}
+                      className="flex items-center justify-between gap-2 text-xs"
                     >
-                      {m.aiTakeover ? 'Modo IA Ativo' : 'Passar p/ IA'}
-                    </button>
-                  </div>
-                ))}
+                      <span className="font-bold text-white truncate">{m.name}</span>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onSend({
+                              type: 'manager:set_ai_takeover',
+                              targetManagerId: m.id,
+                              enabled: !m.aiTakeover,
+                            })
+                          }
+                          className={`rounded-lg px-2.5 py-1 font-bold cursor-pointer ${
+                            m.aiTakeover
+                              ? 'bg-amber-500 text-slate-950'
+                              : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                          }`}
+                        >
+                          {m.aiTakeover ? 'Modo IA Ativo' : 'Passar p/ IA'}
+                        </button>
+                        {confirmRemoveId === m.id ? (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onSend({ type: 'manager:remove', targetManagerId: m.id });
+                                setConfirmRemoveId(null);
+                              }}
+                              className="rounded-lg bg-rose-600 px-2 py-1 font-black text-white hover:bg-rose-500 cursor-pointer"
+                            >
+                              Confirmar?
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmRemoveId(null)}
+                              className="rounded-lg bg-slate-800 px-2 py-1 font-bold text-slate-300 hover:bg-slate-700 cursor-pointer"
+                            >
+                              Cancelar
+                            </button>
+                          </>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmRemoveId(m.id)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-rose-500/40 bg-rose-500/15 px-2 py-1 font-bold text-rose-200 hover:bg-rose-500/25 cursor-pointer"
+                            title={`Excluir ${m.name} da sala`}
+                          >
+                            <Trash2 className="h-3 w-3" />
+                            Excluir
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ))
+              )}
             </div>
           </section>
         )}

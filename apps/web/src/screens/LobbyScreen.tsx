@@ -1,4 +1,4 @@
-import { Check, Copy, Play, Users } from 'lucide-react';
+import { Check, Copy, Play, Trash2, Users } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type { ClientMessage, ClientRoomState, DivisionId } from '@footbras/shared';
 import { ClubBadge } from '../components/ClubBadge';
@@ -12,6 +12,7 @@ interface LobbyScreenProps {
 export function LobbyScreen({ room, onSend }: LobbyScreenProps) {
   const [divisionTab, setDivisionTab] = useState<DivisionId>('A');
   const [copied, setCopied] = useState(false);
+  const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null);
 
   const viewer = room.managers[room.viewerManagerId];
   const managers = Object.values(room.managers);
@@ -112,14 +113,49 @@ export function LobbyScreen({ room, onSend }: LobbyScreenProps) {
                       {club ? `${club.name} (Série ${club.division})` : 'Escolhendo clube...'}
                     </p>
                   </div>
-                  {club && (
-                    <ClubBadge
-                      shortName={club.shortName}
-                      primaryColor={club.primaryColor}
-                      secondaryColor={club.secondaryColor}
-                      size="sm"
-                    />
-                  )}
+                  <div className="flex items-center gap-2 shrink-0">
+                    {club && (
+                      <ClubBadge
+                        shortName={club.shortName}
+                        primaryColor={club.primaryColor}
+                        secondaryColor={club.secondaryColor}
+                        size="sm"
+                      />
+                    )}
+                    {viewer?.isHost && !m.isHost && (
+                      confirmRemoveId === m.id ? (
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onSend({ type: 'manager:remove', targetManagerId: m.id });
+                              setConfirmRemoveId(null);
+                            }}
+                            className="rounded-lg bg-rose-600 px-2 py-1 text-[11px] font-black text-white hover:bg-rose-500 cursor-pointer"
+                          >
+                            Confirmar?
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmRemoveId(null)}
+                            className="rounded-lg bg-slate-800 px-2 py-1 text-[11px] font-bold text-slate-300 hover:bg-slate-700 cursor-pointer"
+                          >
+                            Cancelar
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmRemoveId(m.id)}
+                          className="rounded-lg border border-rose-500/30 bg-rose-500/10 p-1.5 text-rose-300 hover:bg-rose-500/20 cursor-pointer"
+                          title={`Excluir ${m.name} da sala`}
+                          aria-label={`Excluir ${m.name} da sala`}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      )
+                    )}
+                  </div>
                 </div>
               );
             })}

@@ -242,6 +242,31 @@ describe('Integração Multiplayer WebSocket + Persistência SQLite', () => {
       const restored = await cRejoin.waitFor((s) => s.phase === 'BETWEEN_ROUNDS');
       expect(restored.world.currentRound).toBe(2);
       expect(restored.managers[friendAuth.managerId]?.clubId).toBe('palmeiras');
+
+      // 6. Test manager:remove (non-host rejected, host kicks friend cleanly)
+      const cHostRejoin = await fetch(`${addr2}/api/rooms/${hostAuth.code}/join`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ managerName: 'Matheus', pin: '1234' }),
+      });
+      const hostRejoinAuth = (await cHostRejoin.json()) as { token: string };
+      const cHost2 = new TestWsClient(
+        `${addr2.replace('http://', 'ws://')}/ws?code=${hostAuth.code}&token=${hostRejoinAuth.token}`,
+      );
+      clients.push(cHost2);
+      await cHost2.waitFor((s) => s.managers[hostAuth.managerId]?.connected === true);
+
+      // Non-host cannot remove host
+      cRejoin.send({ type: 'manager:remove', targetManagerId: hostAuth.managerId });
+      await cRejoin.waitForError('NOT_HOST');
+
+      // Host removes friend -> friend receives KICKED and is removed from managers
+      cHost2.send({ type: 'manager:remove', targetManagerId: friendAuth.managerId });
+      await cRejoin.waitForError('KICKED');
+      const afterKick = await cHost2.waitFor(
+        (s) => Object.keys(s.managers).length === 1,
+      );
+      expect(afterKick.managers[friendAuth.managerId]).toBeUndefined();
     } finally {
       for (const c of clients) {
         c.close();

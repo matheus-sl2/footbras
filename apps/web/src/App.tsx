@@ -56,7 +56,7 @@ export function App() {
           setRoom(msg.state);
         } else if (msg.type === 'error') {
           pushToast('error', msg.message);
-          if (msg.code === 'UNAUTHORIZED') {
+          if (msg.code === 'UNAUTHORIZED' || msg.code === 'KICKED') {
             clearSavedSession();
             setSavedSession(null);
             setSession(null);

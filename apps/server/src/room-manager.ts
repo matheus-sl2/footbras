@@ -617,6 +617,116 @@ export class RoomManager {
         break;
       }
 
+      case 'manager:remove': {
+        if (!manager.isHost) {
+          return this.sendError(
+            code,
+            managerId,
+            'NOT_HOST',
+            'Apenas o criador da sala pode excluir técnicos.',
+          );
+        }
+        const target = room.managers[msg.targetManagerId];
+        if (!target) {
+          return this.sendError(
+            code,
+            managerId,
+            'MANAGER_NOT_FOUND',
+            'Técnico não encontrado na sala.',
+          );
+        }
+        if (target.isHost) {
+          return this.sendError(
+            code,
+            managerId,
+            'CANNOT_REMOVE_HOST',
+            'Não é possível excluir o criador da sala.',
+          );
+        }
+
+        // Release national team if any
+        if (target.nationalTeamId && room.world.nationalTeams?.[target.nationalTeamId]) {
+          room.world.nationalTeams[target.nationalTeamId]!.managerId = null;
+        }
+
+        // Cancel open job offers for this manager
+        for (const jo of Object.values(room.world.jobOffers ?? {})) {
+          if (
+            jo.managerId === target.id &&
+            (jo.status === 'PENDING' || jo.status === 'ACCEPTED_PENDING')
+          ) {
+            jo.status = 'CANCELLED';
+          }
+        }
+
+        // Cancel pending transfer offers sent by or targeted at target's human club and refund reservedFunds
+        if (target.clubId) {
+          for (const offer of Object.values(room.world.offers)) {
+            if (
+              offer.status === 'PENDING' &&
+              (offer.fromClubId === target.clubId ||
+                (offer.targetType === 'HUMAN_CLUB' && offer.toClubId === target.clubId))
+            ) {
+              const buyer = room.world.clubs[offer.fromClubId];
+              if (buyer) {
+                buyer.reservedFunds = Math.max(0, buyer.reservedFunds - offer.amount);
+              }
+              offer.status = 'CANCELLED';
+              offer.resolvedRound = room.world.currentRound;
+              offer.resolutionNote = `Cancelada porque ${target.name} foi removido da sala.`;
+            }
+          }
+        }
+
+        this.postMatchReady.get(room.code)?.delete(target.id);
+        delete room.managers[target.id];
+
+        // Invalidate all session tokens for removed manager
+        for (const [tok, info] of this.sessions.entries()) {
+          if (info.code === room.code && info.managerId === target.id) {
+            this.sessions.delete(tok);
+          }
+        }
+
+        // Disconnect target WebSocket cleanly with KICKED error
+        const roomSockets = this.sockets.get(room.code);
+        const targetWs = roomSockets?.get(target.id);
+        if (targetWs) {
+          roomSockets!.delete(target.id);
+          if (targetWs.readyState === 1) {
+            this.sendToSocket(targetWs, {
+              type: 'error',
+              code: 'KICKED',
+              message: 'Você foi removido desta sala pelo criador.',
+            });
+            targetWs.close(4004, 'Removed by host');
+          }
+        }
+
+        if (room.phase === 'MATCHDAY_LIVE' && room.live) {
+          room.live.pausedBy = room.live.pausedBy.filter((id) => id !== target.id);
+          room.live.halftimeReadyManagerIds =
+            room.live.halftimeReadyManagerIds.filter((id) => id !== target.id);
+          room.live.effectiveSpeed = this.computeEffectiveSpeed(room);
+          this.checkHalftimeResume(room);
+          this.restartLiveTimer(room);
+        }
+
+        this.sendToast(code, managerId, 'info', `${target.name} foi removido da sala.`);
+
+        if (
+          room.phase === 'BETWEEN_ROUNDS' &&
+          Object.keys(room.managers).length > 0 &&
+          this.areAllActiveManagersReady(room)
+        ) {
+          await this.startLiveMatchday(room);
+          return;
+        }
+
+        await this.persistAndBroadcast(room);
+        break;
+      }
+
       case 'match:set_speed': {
         manager.preferredSpeed = msg.speed;
         if (room.phase === 'MATCHDAY_LIVE' && room.live) {

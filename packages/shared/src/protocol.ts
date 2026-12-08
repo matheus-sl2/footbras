@@ -25,6 +25,7 @@ export type ClientMessage =
   | { type: 'round:toggle_ready'; ready: boolean }
   | { type: 'round:force_advance' }
   | { type: 'manager:set_ai_takeover'; targetManagerId: string; enabled: boolean }
+  | { type: 'manager:remove'; targetManagerId: string }
   | { type: 'match:set_speed'; speed: MatchSpeed }
   | { type: 'match:pause' }
   | { type: 'match:resume' }

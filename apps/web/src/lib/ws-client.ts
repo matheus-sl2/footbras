@@ -82,7 +82,12 @@ export class FootbrasWsClient {
 
     ws.onclose = (ev) => {
       this.handlers.onStatusChange('disconnected');
-      if (this.closedManually || ev.code === 4001 || ev.code === 4003) {
+      if (
+        this.closedManually ||
+        ev.code === 4001 ||
+        ev.code === 4003 ||
+        ev.code === 4004
+      ) {
         return;
       }
       const delay = Math.min(8000, 1000 * Math.pow(1.5, this.attempt++));
