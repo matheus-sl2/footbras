@@ -17,6 +17,7 @@ import {
   applyLiveTactics,
   autoCallUpNationalTeam,
   autoPickLineup,
+  autoPickNationalLineup,
   cancelTransferOffer,
   createRng,
   createWorldFromPack,
@@ -62,6 +63,7 @@ export class RoomManager {
   private sessions = new Map<string, SessionInfo>();
   private sockets = new Map<string, Map<string, WebSocket>>();
   private liveTimers = new Map<string, NodeJS.Timeout>();
+  private saveTimers = new Map<string, NodeJS.Timeout>();
   private postMatchReady = new Map<string, Set<string>>();
 
   constructor(
@@ -360,7 +362,7 @@ export class RoomManager {
         club.lineup = [...msg.lineup];
         club.bench = [...msg.bench];
         manager.ready = false;
-        await this.persistAndBroadcast(room);
+        this.broadcastAndScheduleSave(room);
         break;
       }
 
@@ -371,7 +373,7 @@ export class RoomManager {
         const picked = autoPickLineup(club, room.world.players);
         club.lineup = picked.lineup;
         club.bench = picked.bench;
-        await this.persistAndBroadcast(room);
+        this.broadcastAndScheduleSave(room);
         break;
       }
 
@@ -379,8 +381,14 @@ export class RoomManager {
         if (!manager.clubId || room.phase !== 'BETWEEN_ROUNDS') return;
         const club = room.world.clubs[manager.clubId];
         if (!club) return;
+        const formationChanged = club.tactics.formation !== msg.tactics.formation;
         club.tactics = { ...msg.tactics };
-        await this.persistAndBroadcast(room);
+        if (formationChanged) {
+          const picked = autoPickLineup(club, room.world.players);
+          club.lineup = picked.lineup;
+          club.bench = picked.bench;
+        }
+        this.broadcastAndScheduleSave(room);
         break;
       }
 
@@ -389,7 +397,7 @@ export class RoomManager {
         const club = room.world.clubs[manager.clubId];
         if (!club) return;
         club.ticketPrice = Math.max(10, Math.min(300, Math.round(msg.ticketPrice)));
-        await this.persistAndBroadcast(room);
+        this.broadcastAndScheduleSave(room);
         break;
       }
 
@@ -563,7 +571,7 @@ export class RoomManager {
         }
         nt.lineup = [...msg.lineup];
         nt.bench = [...msg.bench];
-        await this.persistAndBroadcast(room);
+        this.broadcastAndScheduleSave(room);
         break;
       }
 
@@ -571,8 +579,14 @@ export class RoomManager {
         if (!manager.nationalTeamId || room.phase !== 'BETWEEN_ROUNDS') return;
         const nt = room.world.nationalTeams[manager.nationalTeamId];
         if (!nt) return;
+        const formationChanged = nt.tactics.formation !== msg.tactics.formation;
         nt.tactics = { ...msg.tactics };
-        await this.persistAndBroadcast(room);
+        if (formationChanged) {
+          const picked = autoPickNationalLineup(nt, room.world.players);
+          nt.lineup = picked.lineup;
+          nt.bench = picked.bench;
+        }
+        this.broadcastAndScheduleSave(room);
         break;
       }
 
@@ -1099,7 +1113,29 @@ export class RoomManager {
     return loaded;
   }
 
+  private broadcastAndScheduleSave(room: RoomState): void {
+    room.updatedAt = Date.now();
+    this.broadcastRoomState(room);
+
+    const existing = this.saveTimers.get(room.code);
+    if (existing) clearTimeout(existing);
+
+    const timer = setTimeout(() => {
+      this.saveTimers.delete(room.code);
+      const current = this.rooms.get(room.code);
+      if (current) {
+        void this.repo.save(current);
+      }
+    }, 350);
+    this.saveTimers.set(room.code, timer);
+  }
+
   private async persistAndBroadcast(room: RoomState): Promise<void> {
+    const existing = this.saveTimers.get(room.code);
+    if (existing) {
+      clearTimeout(existing);
+      this.saveTimers.delete(room.code);
+    }
     room.updatedAt = Date.now();
     await this.repo.save(room);
     this.broadcastRoomState(room);
@@ -1205,10 +1241,21 @@ export class RoomManager {
     }
   }
 
-  closeAll(): void {
+  async closeAll(): Promise<void> {
     for (const timer of this.liveTimers.values()) {
       clearTimeout(timer);
     }
     this.liveTimers.clear();
+
+    const pendingSaves: Array<Promise<void>> = [];
+    for (const [code, timer] of this.saveTimers.entries()) {
+      clearTimeout(timer);
+      const room = this.rooms.get(code);
+      if (room) {
+        pendingSaves.push(this.repo.save(room));
+      }
+    }
+    this.saveTimers.clear();
+    await Promise.all(pendingSaves);
   }
 }

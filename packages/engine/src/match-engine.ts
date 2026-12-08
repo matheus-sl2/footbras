@@ -139,8 +139,10 @@ export function createMatchLiveState(
   players: Record<string, Player>,
   rng: Rng,
 ): MatchLiveState {
-  const occupancyBase = 0.35 + (homeClub.reputation / 100) * 0.45 + rng.next() * 0.15;
-  const occupancy = Math.min(0.98, Math.max(0.22, occupancyBase));
+  const pricePenalty = Math.max(-0.22, Math.min(0.14, (55 - homeClub.ticketPrice) * 0.0028));
+  const occupancyBase =
+    0.38 + (homeClub.reputation / 100) * 0.42 + pricePenalty + rng.next() * 0.14;
+  const occupancy = Math.min(0.98, Math.max(0.18, occupancyBase));
   const attendance = Math.round(homeClub.stadiumCapacity * occupancy);
   const ticketRevenue = fixture.isNationalMatch ? 0 : attendance * homeClub.ticketPrice;
 

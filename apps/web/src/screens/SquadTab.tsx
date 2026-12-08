@@ -1,5 +1,6 @@
-import { ArrowLeftRight, Sparkles, Wand2 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { ArrowLeftRight, Sparkles, Wand2, X } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { FORMATION_SLOTS } from '@footbras/engine';
 import type {
   ClientMessage,
   ClientRoomState,
@@ -7,6 +8,7 @@ import type {
   Formation,
   MarkingStyle,
   Player,
+  Position,
   TacticalStyle,
 } from '@footbras/shared';
 import { ClubBadge } from '../components/ClubBadge';
@@ -44,8 +46,20 @@ const MARKINGS: Array<{ value: MarkingStyle; label: string }> = [
 
 export function SquadTab({ room, onSend }: SquadTabProps) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [localError, setLocalError] = useState<string | null>(null);
+
   const viewer = room.managers[room.viewerManagerId];
   const club = viewer?.clubId ? room.world.clubs[viewer.clubId] : undefined;
+
+  const [localTactics, setLocalTactics] = useState<ClubTactics>(
+    club?.tactics ?? { formation: '4-4-2', style: 'EQUILIBRADO', marking: 'NORMAL' },
+  );
+
+  useEffect(() => {
+    if (club?.tactics) {
+      setLocalTactics(club.tactics);
+    }
+  }, [club?.tactics.formation, club?.tactics.style, club?.tactics.marking]);
 
   const squad = useMemo(() => {
     if (!club) return [];
@@ -57,7 +71,7 @@ export function SquadTab({ room, onSend }: SquadTabProps) {
     const ids = room.world.roundFixtureIds[room.world.currentRound] ?? [];
     for (const fid of ids) {
       const f = room.world.fixtures[fid];
-      if (f && (f.homeClubId === club.id || f.awayClubId === club.id)) {
+      if (f && !f.isNationalMatch && (f.homeClubId === club.id || f.awayClubId === club.id)) {
         return f;
       }
     }
@@ -83,8 +97,56 @@ export function SquadTab({ room, onSend }: SquadTabProps) {
     .filter((p) => !usedIds.has(p.id))
     .sort((a, b) => b.strength - a.strength);
 
+  const selectedPlayer = selectedId ? room.world.players[selectedId] : undefined;
+
+  const commitLineup = (newLineup: string[], newBench: string[]) => {
+    const gkCount = newLineup.filter(
+      (id) => room.world.players[id]?.position === 'GOL',
+    ).length;
+    if (newLineup.length === 11 && gkCount < 1) {
+      setLocalError(
+        'Você precisa manter pelo menos 1 goleiro (GOL) entre os titulares. Troque goleiro por goleiro.',
+      );
+      setSelectedId(null);
+      return;
+    }
+    if (newLineup.length !== 11) {
+      setLocalError(
+        `Os titulares precisam ter 11 jogadores (atual: ${newLineup.length}). Adicione mais jogadores ou use Auto-escalar.`,
+      );
+      return;
+    }
+    setLocalError(null);
+    onSend({
+      type: 'club:update_lineup',
+      lineup: newLineup,
+      bench: newBench.slice(0, 7),
+    });
+    setSelectedId(null);
+  };
+
+  const handlePromoteToOpenSlot = (player: Player, target: 'LINEUP' | 'BENCH') => {
+    if (player.suspendedMatches > 0 || player.injuredMatches > 0) return;
+    setLocalError(null);
+    const newLineup = club.lineup.filter((id) => id !== player.id);
+    const newBench = club.bench.filter((id) => id !== player.id);
+    if (target === 'LINEUP' && newLineup.length < 11) {
+      newLineup.push(player.id);
+    } else if (target === 'BENCH' && newBench.length < 7) {
+      newBench.push(player.id);
+    }
+    commitLineup(newLineup, newBench);
+  };
+
   const handlePlayerClick = (player: Player) => {
     if (player.suspendedMatches > 0 || player.injuredMatches > 0) return;
+    setLocalError(null);
+
+    // If lineup has an open slot (< 11) and user clicks a non-starter, fill it directly!
+    if (club.lineup.length < 11 && !club.lineup.includes(player.id)) {
+      handlePromoteToOpenSlot(player, 'LINEUP');
+      return;
+    }
 
     if (!selectedId) {
       setSelectedId(player.id);
@@ -103,6 +165,15 @@ export function SquadTab({ room, onSend }: SquadTabProps) {
     const idxLineupB = newLineup.indexOf(player.id);
     const idxBenchB = newBench.indexOf(player.id);
 
+    const aIsOther = idxLineupA === -1 && idxBenchA === -1;
+    const bIsOther = idxLineupB === -1 && idxBenchB === -1;
+
+    // Clicking two non-related players just switches selection
+    if (aIsOther && bIsOther) {
+      setSelectedId(player.id);
+      return;
+    }
+
     if (idxLineupA !== -1 && idxLineupB !== -1) {
       newLineup[idxLineupA] = player.id;
       newLineup[idxLineupB] = selectedId;
@@ -112,24 +183,30 @@ export function SquadTab({ room, onSend }: SquadTabProps) {
     } else if (idxBenchA !== -1 && idxLineupB !== -1) {
       newBench[idxBenchA] = player.id;
       newLineup[idxLineupB] = selectedId;
-    } else if (idxLineupA !== -1 && idxBenchB === -1 && idxLineupB === -1) {
-      newLineup[idxLineupA] = player.id;
-    } else if (idxLineupB !== -1 && idxBenchA === -1 && idxLineupA === -1) {
-      newLineup[idxLineupB] = selectedId;
-    } else if (idxBenchA !== -1 && idxBenchB === -1 && idxLineupB === -1) {
+    } else if (idxBenchA !== -1 && idxBenchB !== -1) {
       newBench[idxBenchA] = player.id;
-    } else if (idxBenchB !== -1 && idxBenchA === -1 && idxLineupA === -1) {
+      newBench[idxBenchB] = selectedId;
+    } else if (idxLineupA !== -1 && bIsOther) {
+      newLineup[idxLineupA] = player.id;
+    } else if (idxLineupB !== -1 && aIsOther) {
+      newLineup[idxLineupB] = selectedId;
+    } else if (idxBenchA !== -1 && bIsOther) {
+      newBench[idxBenchA] = player.id;
+    } else if (idxBenchB !== -1 && aIsOther) {
       newBench[idxBenchB] = selectedId;
     }
 
-    onSend({ type: 'club:update_lineup', lineup: newLineup, bench: newBench });
-    setSelectedId(null);
+    commitLineup(newLineup, newBench);
   };
 
   const updateTactics = (partial: Partial<ClubTactics>) => {
+    const next: ClubTactics = { ...localTactics, ...partial };
+    setLocalTactics(next);
+    setSelectedId(null);
+    setLocalError(null);
     onSend({
       type: 'club:update_tactics',
-      tactics: { ...club.tactics, ...partial },
+      tactics: next,
     });
   };
 
@@ -151,9 +228,25 @@ export function SquadTab({ room, onSend }: SquadTabProps) {
         )
       : 0;
 
-  const renderPlayerRow = (p: Player, groupLabel: string) => {
+  const activeSlots = FORMATION_SLOTS[localTactics.formation];
+  const lineupPosCount: Record<Position, number> = {
+    GOL: 0,
+    LAT: 0,
+    ZAG: 0,
+    MEI: 0,
+    ATA: 0,
+  };
+  for (const p of lineupPlayers) {
+    lineupPosCount[p.position]++;
+  }
+
+  const renderPlayerRow = (p: Player, group: 'LINEUP' | 'BENCH' | 'OTHER') => {
     const unavailable = p.suspendedMatches > 0 || p.injuredMatches > 0;
     const isSelected = selectedId === p.id;
+    const canSwapHere = Boolean(selectedId && !isSelected && !unavailable);
+    const hasOpenLineupSlot = club.lineup.length < 11 && group !== 'LINEUP';
+    const hasOpenBenchSlot = club.bench.length < 7 && group === 'OTHER';
+
     return (
       <tr
         key={p.id}
@@ -162,8 +255,10 @@ export function SquadTab({ room, onSend }: SquadTabProps) {
           unavailable
             ? 'opacity-50 cursor-not-allowed bg-rose-950/15'
             : isSelected
-              ? 'bg-emerald-500/20 cursor-pointer'
-              : 'hover:bg-slate-800/60 cursor-pointer'
+              ? 'bg-emerald-500/25 ring-1 ring-inset ring-emerald-400 cursor-pointer'
+              : canSwapHere
+                ? 'hover:bg-emerald-500/15 cursor-pointer'
+                : 'hover:bg-slate-800/60 cursor-pointer'
         }`}
       >
         <td className="py-2 px-2.5">
@@ -174,7 +269,7 @@ export function SquadTab({ room, onSend }: SquadTabProps) {
           </span>
         </td>
         <td className="py-2 px-2.5">
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
             <span className="font-bold text-white text-sm">{p.name}</span>
             {p.listedForSale && (
               <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-bold text-amber-300">
@@ -218,8 +313,46 @@ export function SquadTab({ room, onSend }: SquadTabProps) {
         <td className="py-2 px-2.5 text-right text-xs text-slate-300 tabular-nums hidden sm:table-cell">
           {formatCurrency(p.salary)}
         </td>
-        <td className="py-2 px-2.5 text-right text-[11px] text-slate-400 hidden md:table-cell">
-          {groupLabel}
+        <td
+          className="py-2 px-2.5 text-right"
+          onClick={(e) => e.stopPropagation()}
+        >
+          {unavailable ? (
+            <span className="text-[11px] text-rose-400 font-semibold">Fora</span>
+          ) : hasOpenLineupSlot ? (
+            <button
+              type="button"
+              onClick={() => handlePromoteToOpenSlot(p, 'LINEUP')}
+              className="rounded-lg bg-emerald-500 px-2.5 py-1 text-[11px] font-black text-slate-950 hover:bg-emerald-400 cursor-pointer"
+            >
+              + Titular
+            </button>
+          ) : (
+            <div className="inline-flex items-center gap-1">
+              {hasOpenBenchSlot && !selectedId && (
+                <button
+                  type="button"
+                  onClick={() => handlePromoteToOpenSlot(p, 'BENCH')}
+                  className="rounded-lg bg-sky-500/20 border border-sky-500/40 px-2 py-1 text-[11px] font-bold text-sky-200 hover:bg-sky-500/30 cursor-pointer"
+                >
+                  + Banco
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => handlePlayerClick(p)}
+                className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition cursor-pointer ${
+                  isSelected
+                    ? 'bg-amber-400 text-slate-950'
+                    : canSwapHere
+                      ? 'bg-emerald-500 text-slate-950 hover:bg-emerald-400'
+                      : 'bg-slate-800 text-slate-200 hover:bg-slate-700'
+                }`}
+              >
+                {isSelected ? 'Cancelar' : canSwapHere ? 'Trocar aqui' : 'Trocar'}
+              </button>
+            </div>
+          )}
         </td>
       </tr>
     );
@@ -232,26 +365,53 @@ export function SquadTab({ room, onSend }: SquadTabProps) {
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 px-4 py-3">
           <div>
             <h2 className="text-base font-extrabold text-white">
-              Escalação & Elenco ({squad.length} atletas)
+              Escalação &amp; Elenco ({squad.length} atletas)
             </h2>
             <p className="text-xs text-slate-400">
-              {selectedId
-                ? 'Agora clique em outro jogador para trocar de lugar.'
-                : 'Clique em um jogador e depois em outro para trocar titular/reserva com 1 clique.'}
+              Clique em <strong>Trocar</strong> em um jogador e depois em <strong>Trocar aqui</strong> no outro.
             </p>
           </div>
           <button
             type="button"
             onClick={() => {
               setSelectedId(null);
+              setLocalError(null);
               onSend({ type: 'club:auto_lineup' });
             }}
             className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 text-xs font-bold text-emerald-300 hover:bg-emerald-500/25 cursor-pointer"
           >
             <Wand2 className="h-3.5 w-3.5" />
-            Auto-escalar
+            Auto-escalar ({localTactics.formation})
           </button>
         </div>
+
+        {selectedPlayer && (
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-emerald-500/30 bg-emerald-950/50 px-4 py-2.5 text-xs">
+            <span className="font-bold text-emerald-200">
+              Selecionado:{' '}
+              <span className="text-white">
+                [{selectedPlayer.position}] {selectedPlayer.name} (Força {selectedPlayer.strength})
+              </span>{' '}
+              — escolha outro jogador abaixo para trocar.
+            </span>
+            <button
+              type="button"
+              onClick={() => setSelectedId(null)}
+              className="inline-flex items-center gap-1 rounded-lg bg-slate-800 px-2.5 py-1 text-[11px] font-bold text-slate-200 hover:bg-slate-700 cursor-pointer"
+            >
+              <X className="h-3 w-3" /> Cancelar
+            </button>
+          </div>
+        )}
+
+        {localError && (
+          <div
+            role="alert"
+            className="border-b border-rose-500/40 bg-rose-950/50 px-4 py-2.5 text-xs font-bold text-rose-200"
+          >
+            {localError}
+          </div>
+        )}
 
         <div className="overflow-x-auto max-h-[680px]">
           <table className="w-full text-left border-collapse">
@@ -263,23 +423,23 @@ export function SquadTab({ room, onSend }: SquadTabProps) {
                 <th className="py-2.5 px-2 text-right">Força</th>
                 <th className="py-2.5 px-2 text-right">Energia</th>
                 <th className="py-2.5 px-2.5 text-right hidden sm:table-cell">Salário</th>
-                <th className="py-2.5 px-2.5 text-right hidden md:table-cell">Grupo</th>
+                <th className="py-2.5 px-2.5 text-right">Ação</th>
               </tr>
             </thead>
             <tbody>
               <tr className="bg-emerald-950/30">
                 <td colSpan={7} className="px-3 py-1.5 text-[11px] font-black uppercase tracking-wider text-emerald-300">
-                  Titulares ({lineupPlayers.length}/11) — Média {avgStrength}
+                  Titulares ({lineupPlayers.length}/11) — Média {avgStrength} • {lineupPosCount.GOL} GOL, {lineupPosCount.LAT} LAT, {lineupPosCount.ZAG} ZAG, {lineupPosCount.MEI} MEI, {lineupPosCount.ATA} ATA
                 </td>
               </tr>
-              {lineupPlayers.map((p) => renderPlayerRow(p, 'Titular'))}
+              {lineupPlayers.map((p) => renderPlayerRow(p, 'LINEUP'))}
 
               <tr className="bg-sky-950/30">
                 <td colSpan={7} className="px-3 py-1.5 text-[11px] font-black uppercase tracking-wider text-sky-300">
                   Banco de Reservas ({benchPlayers.length}/7)
                 </td>
               </tr>
-              {benchPlayers.map((p) => renderPlayerRow(p, 'Reserva'))}
+              {benchPlayers.map((p) => renderPlayerRow(p, 'BENCH'))}
 
               {otherPlayers.length > 0 && (
                 <>
@@ -288,7 +448,7 @@ export function SquadTab({ room, onSend }: SquadTabProps) {
                       Não relacionados / Indisponíveis ({otherPlayers.length})
                     </td>
                   </tr>
-                  {otherPlayers.map((p) => renderPlayerRow(p, 'Elenco'))}
+                  {otherPlayers.map((p) => renderPlayerRow(p, 'OTHER'))}
                 </>
               )}
             </tbody>
@@ -351,21 +511,28 @@ export function SquadTab({ room, onSend }: SquadTabProps) {
 
           <div className="space-y-3">
             <div>
-              <label htmlFor="tactic-formation" className="block text-xs font-bold text-slate-300 mb-1">
+              <span className="block text-xs font-bold text-slate-300 mb-1.5">
                 Esquema Tático
-              </label>
-              <select
-                id="tactic-formation"
-                value={club.tactics.formation}
-                onChange={(e) => updateTactics({ formation: e.target.value as Formation })}
-                className="w-full min-h-[42px] rounded-xl border border-slate-700 bg-slate-950 px-3 text-sm font-bold text-white focus:border-emerald-500 focus:outline-none"
-              >
+              </span>
+              <div className="grid grid-cols-3 gap-1.5">
                 {FORMATIONS.map((f) => (
-                  <option key={f} value={f}>
+                  <button
+                    key={f}
+                    type="button"
+                    onClick={() => updateTactics({ formation: f })}
+                    className={`min-h-[40px] rounded-lg px-2 py-1.5 text-xs font-black transition cursor-pointer ${
+                      localTactics.formation === f
+                        ? 'bg-emerald-500 text-slate-950 shadow-sm'
+                        : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                    }`}
+                  >
                     {f}
-                  </option>
+                  </button>
                 ))}
-              </select>
+              </div>
+              <p className="mt-1.5 text-[11px] text-slate-400">
+                Ideal ({localTactics.formation}): {activeSlots.GOL} GOL • {activeSlots.LAT} LAT • {activeSlots.ZAG} ZAG • {activeSlots.MEI} MEI • {activeSlots.ATA} ATA. Trocar o esquema ajusta os titulares automaticamente.
+              </p>
             </div>
 
             <div>
@@ -379,7 +546,7 @@ export function SquadTab({ room, onSend }: SquadTabProps) {
                     type="button"
                     onClick={() => updateTactics({ style: s.value })}
                     className={`min-h-[40px] rounded-lg px-2 py-1.5 text-xs font-bold transition cursor-pointer ${
-                      club.tactics.style === s.value
+                      localTactics.style === s.value
                         ? 'bg-emerald-500 text-slate-950'
                         : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
                     }`}
@@ -401,7 +568,7 @@ export function SquadTab({ room, onSend }: SquadTabProps) {
                     type="button"
                     onClick={() => updateTactics({ marking: m.value })}
                     className={`min-h-[40px] rounded-lg px-2 py-1.5 text-xs font-bold transition cursor-pointer ${
-                      club.tactics.marking === m.value
+                      localTactics.marking === m.value
                         ? 'bg-sky-500 text-slate-950'
                         : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
                     }`}

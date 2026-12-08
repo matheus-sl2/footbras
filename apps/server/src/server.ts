@@ -72,7 +72,9 @@ export async function createFootbrasServer(options: CreateServerOptions = {}) {
 
   const app = Fastify({ logger: false });
   await app.register(cors, { origin: true });
-  await app.register(websocket);
+  await app.register(websocket, {
+    options: { maxPayload: 10 * 1024 * 1024 },
+  });
 
   app.get('/health', async () => ({ ok: true, service: 'footbras-server' }));
 
@@ -183,7 +185,7 @@ export async function createFootbrasServer(options: CreateServerOptions = {}) {
   }
 
   app.addHook('onClose', async () => {
-    roomManager.closeAll();
+    await roomManager.closeAll();
     await repo.close();
   });
 

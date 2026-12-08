@@ -214,9 +214,49 @@ describe('Integração Multiplayer WebSocket + Persistência SQLite', () => {
       expect(Object.keys(postMatch.world.nationalTeams)).toHaveLength(8);
       expect(postMatch.world.roundLabels[2]).toContain('Estaduais');
 
-      // Continue to BETWEEN_ROUNDS and test National Team call-up / career tab state
+      // Continue to BETWEEN_ROUNDS and test tactics/lineup/ticket price updates
       cHost.send({ type: 'round:continue_after_match' });
       await cHost.waitFor((s) => s.phase === 'BETWEEN_ROUNDS');
+
+      // Change formation to 4-3-3 -> auto-adjusts starters to 3 forwards
+      cHost.send({
+        type: 'club:update_tactics',
+        tactics: { formation: '4-3-3', style: 'OFENSIVO', marking: 'NORMAL' },
+      });
+      const afterTactics = await cHost.waitFor(
+        (s) => s.world.clubs['flamengo']?.tactics.formation === '4-3-3',
+      );
+      const flaStarters = afterTactics.world.clubs['flamengo']!.lineup;
+      const ataCount = flaStarters.filter(
+        (id) => afterTactics.world.players[id]?.position === 'ATA',
+      ).length;
+      expect(ataCount).toBe(3);
+
+      // Swap starter and bench player
+      const flaClub = afterTactics.world.clubs['flamengo']!;
+      const starterSwapIdx = flaClub.lineup.findIndex(
+        (id) => afterTactics.world.players[id]?.position !== 'GOL',
+      );
+      const benchIn = flaClub.bench[0]!;
+      const swappedLineup = [...flaClub.lineup];
+      const swappedBench = [...flaClub.bench];
+      const oldStarter = swappedLineup[starterSwapIdx]!;
+      swappedLineup[starterSwapIdx] = benchIn;
+      swappedBench[0] = oldStarter;
+      cHost.send({
+        type: 'club:update_lineup',
+        lineup: swappedLineup,
+        bench: swappedBench,
+      });
+      await cHost.waitFor((s) =>
+        s.world.clubs['flamengo']!.lineup.includes(benchIn),
+      );
+
+      // Set ticket price
+      cHost.send({ type: 'club:set_ticket_price', ticketPrice: 95 });
+      await cHost.waitFor(
+        (s) => s.world.clubs['flamengo']?.ticketPrice === 95,
+      );
 
       cHost.close();
       cFriend.close();
@@ -242,6 +282,8 @@ describe('Integração Multiplayer WebSocket + Persistência SQLite', () => {
       const restored = await cRejoin.waitFor((s) => s.phase === 'BETWEEN_ROUNDS');
       expect(restored.world.currentRound).toBe(2);
       expect(restored.managers[friendAuth.managerId]?.clubId).toBe('palmeiras');
+      expect(restored.world.clubs['flamengo']?.tactics.formation).toBe('4-3-3');
+      expect(restored.world.clubs['flamengo']?.ticketPrice).toBe(95);
 
       // 6. Test manager:remove (non-host rejected, host kicks friend cleanly)
       const cHostRejoin = await fetch(`${addr2}/api/rooms/${hostAuth.code}/join`, {
