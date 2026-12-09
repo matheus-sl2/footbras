@@ -7,6 +7,7 @@ import type {
   PenaltyShootout,
   Player,
   Position,
+  TrainingFocus,
 } from '@footbras/shared';
 import {
   arrangeLineupForFormation,
@@ -26,6 +27,9 @@ export interface TeamLike {
   lineup: string[];
   bench: string[];
   tactics: ClubTactics;
+  trainingFocus?: TrainingFocus;
+  captainId?: string | null;
+  penaltyTakerId?: string | null;
 }
 
 export interface SectorStrengths {
@@ -47,6 +51,7 @@ export function calculateTeamSectorStrengths(
   team: MatchTeamLiveState,
   players: Record<string, Player>,
   isHome: boolean,
+  clubMeta?: Pick<TeamLike, 'trainingFocus' | 'captainId'>,
 ): SectorStrengths {
   const layout = FORMATION_LAYOUT[team.tactics.formation];
   const onPitchEntries = team.onPitch
@@ -126,6 +131,22 @@ export function calculateTeamSectorStrengths(
     def *= 1.04;
     mid *= 1.05;
     atk *= 1.06;
+  }
+
+  // Weekly training focus & captain leadership bonuses
+  if (clubMeta?.trainingFocus === 'ATAQUE') {
+    atk *= 1.03;
+  } else if (clubMeta?.trainingFocus === 'DEFESA') {
+    def *= 1.03;
+    gol *= 1.02;
+  }
+  if (clubMeta?.captainId && team.onPitch.includes(clubMeta.captainId)) {
+    const cap = players[clubMeta.captainId];
+    const leadMult = cap?.traits.includes('ESTRELA') ? 1.025 : 1.018;
+    gol *= leadMult;
+    def *= leadMult;
+    mid *= leadMult;
+    atk *= leadMult;
   }
 
   const overall = gol * 0.15 + def * 0.28 + mid * 0.30 + atk * 0.27;
@@ -434,14 +455,22 @@ function resolvePenaltyShootout(
   players: Record<string, Player>,
   rng: Rng,
 ): PenaltyShootout {
-  const homeTakers = match.home.onPitch
-    .map((id) => players[id])
-    .filter((p): p is Player => Boolean(p))
-    .sort((a, b) => b.strength - a.strength);
-  const awayTakers = match.away.onPitch
-    .map((id) => players[id])
-    .filter((p): p is Player => Boolean(p))
-    .sort((a, b) => b.strength - a.strength);
+  const sortTakers = (onPitch: string[], designatedId?: string | null): Player[] => {
+    const list = onPitch
+      .map((id) => players[id])
+      .filter((p): p is Player => Boolean(p))
+      .sort((a, b) => b.strength - a.strength);
+    if (designatedId) {
+      const idx = list.findIndex((p) => p.id === designatedId);
+      if (idx > 0) {
+        const [designated] = list.splice(idx, 1);
+        list.unshift(designated!);
+      }
+    }
+    return list;
+  };
+  const homeTakers = sortTakers(match.home.onPitch, homeClub.penaltyTakerId);
+  const awayTakers = sortTakers(match.away.onPitch, awayClub.penaltyTakerId);
 
   const homeGk = homeTakers.find((p) => p.position === 'GOL')?.strength ?? 60;
   const awayGk = awayTakers.find((p) => p.position === 'GOL')?.strength ?? 60;
@@ -452,12 +481,15 @@ function resolvePenaltyShootout(
 
   const takeKick = (side: 'home' | 'away', takerIdx: number): boolean => {
     const takers = side === 'home' ? homeTakers : awayTakers;
+    const club = side === 'home' ? homeClub : awayClub;
     const gk = side === 'home' ? awayGk : homeGk;
     const taker = takers[takerIdx % takers.length];
     const name = taker?.name ?? 'Cobrador';
+    const designatedBonus =
+      taker && club.penaltyTakerId && taker.id === club.penaltyTakerId ? 0.06 : 0;
     const prob = Math.min(
-      0.88,
-      Math.max(0.58, 0.74 + ((taker?.strength ?? 65) - gk) * 0.004),
+      0.92,
+      Math.max(0.58, 0.74 + ((taker?.strength ?? 65) - gk) * 0.004 + designatedBonus),
     );
     const scored = rng.chance(prob);
     kicks.push({ side, playerName: name, scored });
@@ -614,8 +646,8 @@ export function stepMatchMinute(
     }
   }
 
-  const homeStr = calculateTeamSectorStrengths(match.home, players, true);
-  const awayStr = calculateTeamSectorStrengths(match.away, players, false);
+  const homeStr = calculateTeamSectorStrengths(match.home, players, true, homeClub);
+  const awayStr = calculateTeamSectorStrengths(match.away, players, false, awayClub);
 
   const homeChanceProb = Math.min(
     0.16,

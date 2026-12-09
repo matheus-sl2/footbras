@@ -241,6 +241,20 @@ export function SquadTab({ room, onSend }: SquadTabProps) {
         onSwapOrSub={handleSwapTwoPlayers}
         onPromoteToOpenSlot={handlePromoteToOpenSlot}
         onUpdateTactics={handleUpdateTactics}
+        trainingFocus={club.trainingFocus ?? 'EQUILIBRADO'}
+        captainId={club.captainId ?? null}
+        penaltyTakerId={club.penaltyTakerId ?? null}
+        onSetTraining={(focus) => onSend({ type: 'club:set_training', focus })}
+        onSetRoles={(roles) =>
+          onSend({
+            type: 'club:set_roles',
+            captainId: roles.captainId !== undefined ? roles.captainId : (club.captainId ?? null),
+            penaltyTakerId:
+              roles.penaltyTakerId !== undefined
+                ? roles.penaltyTakerId
+                : (club.penaltyTakerId ?? null),
+          })
+        }
         onAutoLineup={() => {
           setLocalError(null);
           onSend({ type: 'club:auto_lineup' });

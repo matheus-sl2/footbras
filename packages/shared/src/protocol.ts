@@ -11,6 +11,7 @@ import type {
   Player,
   PublicManager,
   RoomPhase,
+  TrainingFocus,
   TransferOffer,
 } from './types.js';
 
@@ -33,6 +34,12 @@ export type ClientMessage =
   | { type: 'club:update_lineup'; lineup: string[]; bench: string[] }
   | { type: 'club:auto_lineup' }
   | { type: 'club:update_tactics'; tactics: ClubTactics }
+  | { type: 'club:set_training'; focus: TrainingFocus }
+  | {
+      type: 'club:set_roles';
+      captainId: string | null;
+      penaltyTakerId: string | null;
+    }
   | { type: 'club:set_ticket_price'; ticketPrice: number }
   | {
       type: 'club:upgrade_stadium';
@@ -53,6 +60,12 @@ export type ClientMessage =
       offerType?: OfferType;
       loanRounds?: number;
       wageSharePct?: number;
+      swapPlayerIds?: string[];
+    }
+  | {
+      type: 'transfer:counter_offer';
+      offerId: string;
+      amount: number;
     }
   | { type: 'transfer:cancel_offer'; offerId: string }
   | { type: 'transfer:respond_offer'; offerId: string; accept: boolean }

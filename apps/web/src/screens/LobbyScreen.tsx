@@ -10,6 +10,7 @@ interface LobbyScreenProps {
 }
 
 export function LobbyScreen({ room, onSend }: LobbyScreenProps) {
+  const isEurope = room.world.worldMode === 'EUROPE';
   const [divisionTab, setDivisionTab] = useState<DivisionId>('A');
   const [copied, setCopied] = useState(false);
   const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null);
@@ -110,7 +111,11 @@ export function LobbyScreen({ room, onSend }: LobbyScreenProps) {
                       {m.name} {m.isHost && <span className="text-xs text-amber-400">(Criador)</span>}
                     </p>
                     <p className="text-xs text-slate-400">
-                      {club ? `${club.name} (Série ${club.division})` : 'Escolhendo clube...'}
+                      {club
+                        ? isEurope
+                          ? `${club.name} (${club.leagueName ?? room.world.primaryLeagueName ?? 'Europa'})`
+                          : `${club.name} (Série ${club.division})`
+                        : 'Escolhendo clube...'}
                     </p>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
@@ -169,7 +174,7 @@ export function LobbyScreen({ room, onSend }: LobbyScreenProps) {
               Escolha seu Clube
             </h2>
             <div className="flex gap-1.5" role="tablist" aria-label="Divisões">
-              {(['A', 'B', 'C', 'D'] as const).map((div) => (
+              {(isEurope ? (['A'] as const) : (['A', 'B', 'C', 'D'] as const)).map((div) => (
                 <button
                   key={div}
                   type="button"
@@ -182,7 +187,7 @@ export function LobbyScreen({ room, onSend }: LobbyScreenProps) {
                       : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
                   }`}
                 >
-                  Série {div}
+                  {isEurope ? (room.world.primaryLeagueName ?? 'Liga Europeia') : `Série ${div}`}
                 </button>
               ))}
             </div>

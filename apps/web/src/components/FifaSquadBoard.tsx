@@ -19,6 +19,7 @@ import type {
   Player,
   Position,
   TacticalStyle,
+  TrainingFocus,
 } from '@footbras/shared';
 import {
   formatCurrency,
@@ -31,7 +32,45 @@ import {
   TacticalPitch,
 } from './TacticalPitch';
 
-type BoardSubTab = 'SQUAD' | 'FORMATIONS' | 'TACTICS';
+type BoardSubTab = 'SQUAD' | 'FORMATIONS' | 'TACTICS' | 'ROLES';
+
+const TRAINING_OPTIONS: Array<{
+  value: TrainingFocus;
+  label: string;
+  badge: string;
+  desc: string;
+}> = [
+  {
+    value: 'EQUILIBRADO',
+    label: 'Equilibrado',
+    badge: 'Padrão',
+    desc: 'Rotina balanceada sem bônus ou penalidades específicas.',
+  },
+  {
+    value: 'FISICO',
+    label: 'Recuperação Física',
+    badge: '+12⚡/rodada',
+    desc: 'Acelera a recuperação de energia de todo o elenco entre as partidas.',
+  },
+  {
+    value: 'ATAQUE',
+    label: 'Finalização & Ataque',
+    badge: '+3% ATK',
+    desc: 'Aumenta o poder ofensivo da equipe durante as partidas.',
+  },
+  {
+    value: 'DEFESA',
+    label: 'Compactação Defensiva',
+    badge: '+3% DEF / +2% GOL',
+    desc: 'Fortalece o sistema defensivo e o goleiro nos jogos.',
+  },
+  {
+    value: 'JOVENS',
+    label: 'Desenvolvimento de Jovens',
+    badge: 'Sub-22 +OVR',
+    desc: 'Aumenta a chance semanal de evolução de força e moral dos atletas Sub-22.',
+  },
+];
 
 const FORMATIONS: Formation[] = [
   '4-4-2',
@@ -269,6 +308,11 @@ export interface FifaSquadBoardProps {
   onPromoteToOpenSlot?: (playerId: string, target: 'LINEUP' | 'BENCH') => void;
   onUpdateTactics: (partial: Partial<ClubTactics>) => void;
   onAutoLineup?: () => void;
+  trainingFocus?: TrainingFocus;
+  captainId?: string | null;
+  penaltyTakerId?: string | null;
+  onSetTraining?: (focus: TrainingFocus) => void;
+  onSetRoles?: (roles: { captainId?: string | null; penaltyTakerId?: string | null }) => void;
 }
 
 export function FifaSquadBoard({
@@ -292,6 +336,11 @@ export function FifaSquadBoard({
   onPromoteToOpenSlot,
   onUpdateTactics,
   onAutoLineup,
+  trainingFocus = 'EQUILIBRADO',
+  captainId = null,
+  penaltyTakerId = null,
+  onSetTraining,
+  onSetRoles,
 }: FifaSquadBoardProps) {
   const [subTab, setSubTab] = useState<BoardSubTab>('SQUAD');
   const [hoveredId, setHoveredId] = useState<string | null>(null);
@@ -445,7 +494,10 @@ export function FifaSquadBoard({
               { id: 'SQUAD', label: 'ELENCO' },
               { id: 'FORMATIONS', label: 'ESQUEMAS' },
               { id: 'TACTICS', label: 'TÁTICAS' },
-            ] as const
+              ...(mode === 'PREMATCH' && (onSetTraining || onSetRoles)
+                ? [{ id: 'ROLES' as const, label: 'FUNÇÕES & TREINO' }]
+                : []),
+            ] as Array<{ id: BoardSubTab; label: string }>
           ).map((t) => (
             <button
               key={t.id}
@@ -561,6 +613,7 @@ export function FifaSquadBoard({
               secondaryColor={secondaryColor}
               selectedPlayerId={selectedPlayerId}
               hoveredPlayerId={hoveredId}
+              captainId={captainId}
               yellowCardedIds={yellowCardedIds}
               sentOffCount={sentOffCount}
               onSlotClick={handlePitchClick}
@@ -1050,6 +1103,106 @@ export function FifaSquadBoard({
                       {m.label}
                     </p>
                     <p className="text-xs text-slate-400 mt-0.5">{m.desc}</p>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ROLES & WEEKLY TRAINING TAB */}
+      {subTab === 'ROLES' && mode === 'PREMATCH' && (
+        <div className="p-5 grid gap-6 lg:grid-cols-2">
+          {/* Captain & Penalty Taker */}
+          <div className="space-y-4">
+            <h3 className="text-xs font-black uppercase tracking-wider text-lime-300">
+              Funções em Campo
+            </h3>
+
+            <div className="rounded-xl border border-[#1f3560] bg-[#0a1834] p-4 space-y-3">
+              <div>
+                <label className="block text-xs font-bold text-amber-300 mb-1">
+                  © Capitão da Equipe
+                </label>
+                <p className="text-[11px] text-slate-400 mb-2">
+                  Quando escalado em campo, garante +1,8% de força coletiva (+2,5% se tiver a característica Estrela).
+                </p>
+                <select
+                  value={captainId ?? ''}
+                  onChange={(e) =>
+                    onSetRoles?.({ captainId: e.target.value || null })
+                  }
+                  className="w-full min-h-[40px] rounded-lg border border-[#2a457a] bg-[#071126] px-3 text-sm font-bold text-white focus:border-lime-300 focus:outline-none"
+                >
+                  <option value="">Sem capitão definido</option>
+                  {[...lineupPlayers, ...benchPlayers, ...reservePlayers].map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.position} • {p.name} (OVR {p.strength}
+                      {p.traits.includes('ESTRELA') ? ' ★' : ''})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="pt-2 border-t border-[#1c3057]">
+                <label className="block text-xs font-bold text-sky-300 mb-1">
+                  ⚽ Cobrador Oficial de Pênaltis
+                </label>
+                <p className="text-[11px] text-slate-400 mb-2">
+                  Abre a série nas disputas de pênaltis em mata-matas com +6% de precisão extra.
+                </p>
+                <select
+                  value={penaltyTakerId ?? ''}
+                  onChange={(e) =>
+                    onSetRoles?.({ penaltyTakerId: e.target.value || null })
+                  }
+                  className="w-full min-h-[40px] rounded-lg border border-[#2a457a] bg-[#071126] px-3 text-sm font-bold text-white focus:border-sky-400 focus:outline-none"
+                >
+                  <option value="">Automático (melhor atacante)</option>
+                  {[...lineupPlayers, ...benchPlayers, ...reservePlayers].map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.position} • {p.name} (OVR {p.strength}
+                      {p.traits.includes('FINALIZACAO') ? ' 🎯' : ''})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+          </div>
+
+          {/* Weekly Training Focus */}
+          <div className="space-y-3">
+            <h3 className="text-xs font-black uppercase tracking-wider text-sky-300">
+              Foco de Treino Semanal
+            </h3>
+            <div className="space-y-2">
+              {TRAINING_OPTIONS.map((opt) => {
+                const active = trainingFocus === opt.value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => onSetTraining?.(opt.value)}
+                    className={`w-full rounded-xl border p-3 text-left transition cursor-pointer ${
+                      active
+                        ? 'border-lime-300 bg-lime-300/15'
+                        : 'border-[#1f3560] bg-[#0a1834] hover:border-sky-400/60'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span
+                        className={`text-sm font-black ${
+                          active ? 'text-lime-300' : 'text-white'
+                        }`}
+                      >
+                        {opt.label}
+                      </span>
+                      <span className="rounded bg-[#11244a] border border-[#2a457a] px-2 py-0.5 text-[10px] font-black text-sky-200">
+                        {opt.badge}
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-400 mt-0.5">{opt.desc}</p>
                   </button>
                 );
               })}

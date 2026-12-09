@@ -124,11 +124,13 @@ export function computeDivisionStandings(
 export interface TopScorerRow {
   playerId: string;
   playerName: string;
+  position: Player['position'];
   clubId: string | null;
   clubName: string;
   clubShortName: string;
   goals: number;
   assists: number;
+  strength: number;
 }
 
 export function computeTopScorers(
@@ -148,11 +150,81 @@ export function computeTopScorers(
       return {
         playerId: p.id,
         playerName: p.name,
+        position: p.position,
         clubId: p.clubId,
         clubName: club?.name ?? 'Sem clube',
         clubShortName: club?.shortName ?? '---',
         goals: p.goalsSeason,
         assists: p.assistsSeason,
+        strength: p.strength,
       };
     });
+}
+
+export function computeTopAssisters(
+  world: WorldState,
+  limit = 15,
+): TopScorerRow[] {
+  return Object.values(world.players)
+    .filter((p: Player) => p.assistsSeason > 0)
+    .sort((a, b) => {
+      if (b.assistsSeason !== a.assistsSeason) return b.assistsSeason - a.assistsSeason;
+      if (b.goalsSeason !== a.goalsSeason) return b.goalsSeason - a.goalsSeason;
+      return b.strength - a.strength;
+    })
+    .slice(0, limit)
+    .map((p) => {
+      const club = p.clubId ? world.clubs[p.clubId] : undefined;
+      return {
+        playerId: p.id,
+        playerName: p.name,
+        position: p.position,
+        clubId: p.clubId,
+        clubName: club?.name ?? 'Sem clube',
+        clubShortName: club?.shortName ?? '---',
+        goals: p.goalsSeason,
+        assists: p.assistsSeason,
+        strength: p.strength,
+      };
+    });
+}
+
+export interface GoldenBallRow extends TopScorerRow {
+  score: number;
+}
+
+export function computeGoldenBallRanking(
+  world: WorldState,
+  limit = 15,
+): GoldenBallRow[] {
+  return Object.values(world.players)
+    .filter((p: Player) => p.clubId !== null && (p.goalsSeason > 0 || p.assistsSeason > 0))
+    .map((p) => {
+      const club = p.clubId ? world.clubs[p.clubId] : undefined;
+      const divBonus = club?.division === 'A' ? 8 : club?.division === 'B' ? 3 : 0;
+      const posFactor = p.position === 'ZAG' || p.position === 'LAT' ? 1.25 : 1.0;
+      const score = Math.round(
+        p.strength * 0.6 +
+          (p.goalsSeason * 3.4 + p.assistsSeason * 2.5) * posFactor +
+          divBonus,
+      );
+      return {
+        playerId: p.id,
+        playerName: p.name,
+        position: p.position,
+        clubId: p.clubId,
+        clubName: club?.name ?? 'Sem clube',
+        clubShortName: club?.shortName ?? '---',
+        goals: p.goalsSeason,
+        assists: p.assistsSeason,
+        strength: p.strength,
+        score,
+      };
+    })
+    .sort((a, b) => {
+      if (b.score !== a.score) return b.score - a.score;
+      if (b.goals !== a.goals) return b.goals - a.goals;
+      return b.strength - a.strength;
+    })
+    .slice(0, limit);
 }

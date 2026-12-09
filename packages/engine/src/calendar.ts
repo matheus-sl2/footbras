@@ -142,6 +142,87 @@ const RESERVED_ROUNDS = new Set<number>([
   NATIONAL_FINAL_ROUND,
 ]);
 
+// ============================================================
+// Europe Mode Timeline (59 Rounds total, 0 overlap per team!)
+// ============================================================
+const EU_CUP_TIMELINE_SLOTS: Array<{
+  roundNumber: number;
+  cupStage: CupStage;
+  leg: 1 | 2;
+  isTwoLegged: boolean;
+}> = [
+  { roundNumber: 10, cupStage: 'OITAVAS', leg: 1, isTwoLegged: true },
+  { roundNumber: 14, cupStage: 'OITAVAS', leg: 2, isTwoLegged: true },
+  { roundNumber: 22, cupStage: 'QUARTAS', leg: 1, isTwoLegged: true },
+  { roundNumber: 26, cupStage: 'QUARTAS', leg: 2, isTwoLegged: true },
+  { roundNumber: 36, cupStage: 'SEMIFINAL', leg: 1, isTwoLegged: true },
+  { roundNumber: 40, cupStage: 'SEMIFINAL', leg: 2, isTwoLegged: true },
+  { roundNumber: 54, cupStage: 'FINAL', leg: 1, isTwoLegged: true },
+  { roundNumber: 58, cupStage: 'FINAL', leg: 2, isTwoLegged: true },
+];
+
+const EU_CONTINENTAL_GROUP_ROUNDS = [4, 7, 12, 16, 20, 24];
+const EU_R16_ROUNDS: [number, number] = [30, 34];
+const EU_QF_ROUNDS: [number, number] = [42, 46];
+const EU_SF_ROUNDS: [number, number] = [50, 53];
+const EU_FINAL_ROUND = 57;
+
+const EU_RESERVED_ROUNDS = new Set<number>([
+  ...EU_CUP_TIMELINE_SLOTS.map((s) => s.roundNumber),
+  ...EU_CONTINENTAL_GROUP_ROUNDS,
+  ...EU_R16_ROUNDS,
+  ...EU_QF_ROUNDS,
+  ...EU_SF_ROUNDS,
+  EU_FINAL_ROUND,
+]);
+
+const EU_LEAGUE_NAMES = new Set([
+  'Premier League',
+  'LALIGA EA SPORTS',
+  'Serie A Enilive',
+  'Bundesliga',
+  "Ligue 1 McDonald's",
+  'Liga Portugal',
+  'Eredivisie',
+]);
+
+const EU_CUP_NAME_BY_LEAGUE: Record<string, string> = {
+  'Premier League': 'FA Cup',
+  'LALIGA EA SPORTS': 'Copa del Rey',
+  'Serie A Enilive': 'Coppa Italia',
+  Bundesliga: 'DFB-Pokal',
+  "Ligue 1 McDonald's": 'Coupe de France',
+  'Liga Portugal': 'Taça de Portugal',
+  Eredivisie: 'KNVB Beker',
+};
+
+function getCupTimelineSlots(world: WorldState) {
+  return world.worldMode === 'EUROPE' ? EU_CUP_TIMELINE_SLOTS : CUP_TIMELINE_SLOTS;
+}
+
+function getContinentalTimeline(world: WorldState) {
+  if (world.worldMode === 'EUROPE') {
+    return {
+      primaryId: 'champions-league' as const,
+      secondaryId: 'europa-league' as const,
+      groupRounds: EU_CONTINENTAL_GROUP_ROUNDS,
+      r16Rounds: EU_R16_ROUNDS,
+      qfRounds: EU_QF_ROUNDS,
+      sfRounds: EU_SF_ROUNDS,
+      finalRound: EU_FINAL_ROUND,
+    };
+  }
+  return {
+    primaryId: 'libertadores' as const,
+    secondaryId: 'sul-americana' as const,
+    groupRounds: CONTINENTAL_GROUP_ROUNDS,
+    r16Rounds: LIBERTA_R16_ROUNDS,
+    qfRounds: CONTINENTAL_QF_ROUNDS,
+    sfRounds: CONTINENTAL_SF_ROUNDS,
+    finalRound: CONTINENTAL_FINAL_ROUND,
+  };
+}
+
 function addFixture(world: WorldState, fixture: Fixture): void {
   world.fixtures[fixture.id] = fixture;
   world.roundFixtureIds[fixture.roundNumber] ??= [];
@@ -228,11 +309,12 @@ export function seedCupStageFixtures(
   participantClubIds: string[],
   rng: Rng,
 ): void {
-  const slot1 = CUP_TIMELINE_SLOTS.find(
+  const slots = getCupTimelineSlots(world);
+  const slot1 = slots.find(
     (s) => s.cupStage === stage && s.leg === 1,
   );
   if (!slot1) return;
-  const slot2 = CUP_TIMELINE_SLOTS.find(
+  const slot2 = slots.find(
     (s) => s.cupStage === stage && s.leg === 2,
   );
 
@@ -504,6 +586,195 @@ function buildNationalTournament(world: WorldState, rng: Rng): void {
   }
 }
 
+function buildEuropeContinentalCompetitions(world: WorldState, rng: Rng): void {
+  const domesticTop = Object.values(world.clubs)
+    .filter((c) => !c.isForeign && c.division === 'A')
+    .sort((a, b) => b.reputation - a.reputation)
+    .map((c) => c.id);
+
+  const otherEuClubs = Object.values(world.clubs)
+    .filter((c) => c.isForeign && EU_LEAGUE_NAMES.has(c.leagueName ?? ''))
+    .sort((a, b) => b.reputation - a.reputation)
+    .map((c) => c.id);
+
+  const clDomestic =
+    world.nextSeasonLibertadoresIds && world.nextSeasonLibertadoresIds.length > 0
+      ? world.nextSeasonLibertadoresIds.filter((id) => Boolean(world.clubs[id])).slice(0, 5)
+      : domesticTop.slice(0, 4);
+
+  const clDomesticSet = new Set(clDomestic);
+  const clForeign = otherEuClubs.filter((id) => !clDomesticSet.has(id)).slice(0, 32 - clDomestic.length);
+  const clPool = [...clDomestic, ...clForeign].slice(0, 32);
+
+  if (clPool.length >= 16) {
+    const numGroups = Math.min(8, Math.floor(clPool.length / 4));
+    const usable = rng.shuffle(clPool.slice(0, numGroups * 4));
+    const groups: Record<string, string[]> = {};
+    const groupLetters = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
+
+    for (let g = 0; g < numGroups; g++) {
+      const gKey = groupLetters[g]!;
+      groups[gKey] = usable.slice(g * 4, g * 4 + 4);
+      const rounds = generateDoubleRoundRobin(groups[gKey]!, rng);
+      rounds.forEach((matches, rIdx) => {
+        const roundNumber = EU_CONTINENTAL_GROUP_ROUNDS[rIdx]!;
+        matches.forEach((m, mIdx) => {
+          addFixture(world, {
+            id: `ucl-${world.seasonYear}-g${gKey}-r${rIdx + 1}-m${mIdx + 1}`,
+            competitionId: 'champions-league',
+            roundNumber,
+            competitionRound: rIdx + 1,
+            homeClubId: m.homeClubId,
+            awayClubId: m.awayClubId,
+            played: false,
+            homeGoals: 0,
+            awayGoals: 0,
+            cupStage: 'GRUPOS',
+            groupName: gKey,
+          });
+        });
+      });
+    }
+
+    world.competitions['champions-league'] = {
+      id: 'champions-league',
+      name: 'UEFA Champions League',
+      type: 'CONTINENTAL',
+      clubIds: usable,
+      groups,
+      championClubId: null,
+    };
+  }
+
+  const clSet = new Set(clPool);
+  const elDomestic =
+    world.nextSeasonSulAmericanaIds && world.nextSeasonSulAmericanaIds.length > 0
+      ? world.nextSeasonSulAmericanaIds.filter((id) => Boolean(world.clubs[id]) && !clSet.has(id)).slice(0, 4)
+      : domesticTop.filter((id) => !clSet.has(id)).slice(0, 4);
+  const elDomesticSet = new Set(elDomestic);
+  const elForeign = otherEuClubs
+    .filter((id) => !clSet.has(id) && !elDomesticSet.has(id))
+    .slice(0, 16 - elDomestic.length);
+  const elPool = [...elDomestic, ...elForeign].slice(0, 16);
+
+  if (elPool.length >= 8) {
+    const numGroups = Math.min(4, Math.floor(elPool.length / 4));
+    const usable = rng.shuffle(elPool.slice(0, numGroups * 4));
+    const groups: Record<string, string[]> = {};
+    const groupLetters = ['A', 'B', 'C', 'D'];
+
+    for (let g = 0; g < numGroups; g++) {
+      const gKey = groupLetters[g]!;
+      groups[gKey] = usable.slice(g * 4, g * 4 + 4);
+      const rounds = generateDoubleRoundRobin(groups[gKey]!, rng);
+      rounds.forEach((matches, rIdx) => {
+        const roundNumber = EU_CONTINENTAL_GROUP_ROUNDS[rIdx]!;
+        matches.forEach((m, mIdx) => {
+          addFixture(world, {
+            id: `uel-${world.seasonYear}-g${gKey}-r${rIdx + 1}-m${mIdx + 1}`,
+            competitionId: 'europa-league',
+            roundNumber,
+            competitionRound: rIdx + 1,
+            homeClubId: m.homeClubId,
+            awayClubId: m.awayClubId,
+            played: false,
+            homeGoals: 0,
+            awayGoals: 0,
+            cupStage: 'GRUPOS',
+            groupName: gKey,
+          });
+        });
+      });
+    }
+
+    world.competitions['europa-league'] = {
+      id: 'europa-league',
+      name: 'UEFA Europa League',
+      type: 'CONTINENTAL',
+      clubIds: usable,
+      groups,
+      championClubId: null,
+    };
+  }
+}
+
+function buildEuropeSeasonSchedule(world: WorldState, rng: Rng): void {
+  const leagueName = world.primaryLeagueName ?? 'Premier League';
+  const domesticClubs = Object.values(world.clubs)
+    .filter((c) => !c.isForeign && c.division === 'A')
+    .sort((a, b) => b.reputation - a.reputation);
+  const clubIds = domesticClubs.map((c) => c.id);
+
+  // 1. Primary European Domestic League
+  world.competitions['serie-a'] = {
+    id: 'serie-a',
+    name: leagueName,
+    type: 'LEAGUE',
+    division: 'A',
+    clubIds,
+    championClubId: null,
+  };
+
+  const leagueRounds = generateDoubleRoundRobin(clubIds, rng);
+  let timelineRound = 1;
+  for (let lr = 0; lr < leagueRounds.length; lr++) {
+    while (EU_RESERVED_ROUNDS.has(timelineRound)) {
+      timelineRound++;
+    }
+    world.roundFixtureIds[timelineRound] ??= [];
+    world.roundLabels[timelineRound] = `${leagueName} — Rodada ${lr + 1}/${leagueRounds.length}`;
+    leagueRounds[lr]!.forEach((m, idx) => {
+      addFixture(world, {
+        id: `serie-a-${world.seasonYear}-r${lr + 1}-m${idx + 1}`,
+        competitionId: 'serie-a',
+        roundNumber: timelineRound,
+        competitionRound: lr + 1,
+        homeClubId: m.homeClubId,
+        awayClubId: m.awayClubId,
+        played: false,
+        homeGoals: 0,
+        awayGoals: 0,
+      });
+    });
+    timelineRound++;
+  }
+
+  // 2. Domestic Cup (16 clubs -> OITAVAS -> QUARTAS -> SEMIFINAL -> FINAL)
+  const cupName = EU_CUP_NAME_BY_LEAGUE[leagueName] ?? 'Copa Nacional';
+  const cupParticipants = clubIds.slice(0, 16);
+  world.competitions['copa-do-brasil'] = {
+    id: 'copa-do-brasil',
+    name: cupName,
+    type: 'CUP',
+    clubIds: cupParticipants,
+    championClubId: null,
+  };
+  const initialStage: CupStage = cupParticipants.length >= 16 ? 'OITAVAS' : 'QUARTAS';
+  seedCupStageFixtures(world, initialStage, cupParticipants, rng);
+  for (const slot of EU_CUP_TIMELINE_SLOTS) {
+    world.roundLabels[slot.roundNumber] =
+      `${cupName} — ${CUP_STAGE_LABELS[slot.cupStage]}${slot.isTwoLegged ? ` (Jogo ${slot.leg})` : ''}`;
+  }
+
+  // 3. UEFA Champions League & UEFA Europa League
+  buildEuropeContinentalCompetitions(world, rng);
+  EU_CONTINENTAL_GROUP_ROUNDS.forEach((r, idx) => {
+    world.roundLabels[r] = `Champions & Europa League — Grupos (${idx + 1}/6)`;
+  });
+  world.roundLabels[EU_R16_ROUNDS[0]] = 'Champions League — Oitavas (Ida)';
+  world.roundLabels[EU_R16_ROUNDS[1]] = 'Champions League — Oitavas (Volta)';
+  world.roundLabels[EU_QF_ROUNDS[0]] = 'UEFA — Quartas de Final (Ida)';
+  world.roundLabels[EU_QF_ROUNDS[1]] = 'UEFA — Quartas de Final (Volta)';
+  world.roundLabels[EU_SF_ROUNDS[0]] = 'UEFA — Semifinal (Ida)';
+  world.roundLabels[EU_SF_ROUNDS[1]] = 'UEFA — Semifinal (Volta)';
+  world.roundLabels[EU_FINAL_ROUND] = 'Finais da Champions & Europa League';
+
+  const allRounds = Object.keys(world.roundFixtureIds)
+    .map(Number)
+    .filter((r) => (world.roundFixtureIds[r]?.length ?? 0) > 0);
+  world.totalRounds = Math.max(...allRounds, 58);
+}
+
 export function buildSeasonSchedule(world: WorldState, rng: Rng): void {
   world.competitions = {};
   world.fixtures = {};
@@ -512,6 +783,11 @@ export function buildSeasonSchedule(world: WorldState, rng: Rng): void {
   world.cupNextStageSeeded = {};
   world.currentRound = 1;
   world.seasonEnded = false;
+
+  if (world.worldMode === 'EUROPE') {
+    buildEuropeSeasonSchedule(world, rng);
+    return;
+  }
 
   // 1. Estaduais & Regionais (R1..R9)
   buildStateChampionships(world, rng);
@@ -853,88 +1129,91 @@ function advanceContinentalBrackets(
   completedRoundNumber: number,
   rng: Rng,
 ): void {
-  // End of Group Stage -> seed Libertadores Oitavas & Sul-Americana Quartas
-  if (completedRoundNumber === CONTINENTAL_GROUP_ROUNDS[5]) {
-    const lib = world.competitions['libertadores'];
-    if (lib?.groups && !world.cupNextStageSeeded['lib-OITAVAS']) {
-      world.cupNextStageSeeded['lib-OITAVAS'] = true;
+  const tl = getContinentalTimeline(world);
+  const { primaryId, secondaryId, groupRounds, r16Rounds, qfRounds, sfRounds, finalRound } = tl;
+
+  // End of Group Stage -> seed Primary Oitavas & Secondary Quartas
+  if (completedRoundNumber === groupRounds[5]) {
+    const primary = world.competitions[primaryId];
+    if (primary?.groups && !world.cupNextStageSeeded[`${primaryId}-OITAVAS`]) {
+      world.cupNextStageSeeded[`${primaryId}-OITAVAS`] = true;
       const firsts: string[] = [];
       const seconds: string[] = [];
-      for (const gKey of Object.keys(lib.groups)) {
-        const st = computeCompetitionGroupStandings(world, 'libertadores', gKey);
+      for (const gKey of Object.keys(primary.groups)) {
+        const st = computeCompetitionGroupStandings(world, primaryId, gKey);
         if (st[0]) firsts.push(st[0].clubId);
         if (st[1]) seconds.push(st[1].clubId);
       }
       const shuffledSeconds = rng.shuffle(seconds);
       for (let i = 0; i < firsts.length && i < shuffledSeconds.length; i++) {
         seedKnockoutPair(world, {
-          competitionId: 'libertadores',
+          competitionId: primaryId,
           stage: 'OITAVAS',
           pairIndex: i + 1,
           homeClubId: shuffledSeconds[i]!,
           awayClubId: firsts[i]!,
-          round1: LIBERTA_R16_ROUNDS[0],
-          round2: LIBERTA_R16_ROUNDS[1],
+          round1: r16Rounds[0],
+          round2: r16Rounds[1],
           isSingleLeg: false,
         });
       }
     }
 
-    const sula = world.competitions['sul-americana'];
-    if (sula?.groups && !world.cupNextStageSeeded['sula-QUARTAS']) {
-      world.cupNextStageSeeded['sula-QUARTAS'] = true;
+    const secondary = world.competitions[secondaryId];
+    if (secondary?.groups && !world.cupNextStageSeeded[`${secondaryId}-QUARTAS`]) {
+      world.cupNextStageSeeded[`${secondaryId}-QUARTAS`] = true;
       const qualifiers: string[] = [];
-      for (const gKey of Object.keys(sula.groups)) {
-        const st = computeCompetitionGroupStandings(world, 'sul-americana', gKey);
+      for (const gKey of Object.keys(secondary.groups)) {
+        const st = computeCompetitionGroupStandings(world, secondaryId, gKey);
         if (st[0]) qualifiers.push(st[0].clubId);
         if (st[1]) qualifiers.push(st[1].clubId);
       }
       for (let i = 0; i + 1 < qualifiers.length; i += 2) {
         seedKnockoutPair(world, {
-          competitionId: 'sul-americana',
+          competitionId: secondaryId,
           stage: 'QUARTAS',
           pairIndex: i / 2 + 1,
           homeClubId: qualifiers[i + 1]!,
           awayClubId: qualifiers[i]!,
-          round1: CONTINENTAL_QF_ROUNDS[0],
-          round2: CONTINENTAL_QF_ROUNDS[1],
+          round1: qfRounds[0],
+          round2: qfRounds[1],
           isSingleLeg: false,
         });
       }
     }
   }
 
-  // Libertadores Oitavas
-  if (completedRoundNumber === LIBERTA_R16_ROUNDS[0]) {
-    copyFirstLegScores(world, 'libertadores', 'OITAVAS');
+  // Primary Oitavas (Libertadores / Champions League)
+  if (completedRoundNumber === r16Rounds[0]) {
+    copyFirstLegScores(world, primaryId, 'OITAVAS');
   }
-  if (completedRoundNumber === LIBERTA_R16_ROUNDS[1] && !world.cupNextStageSeeded['lib-QUARTAS']) {
-    world.cupNextStageSeeded['lib-QUARTAS'] = true;
+  if (completedRoundNumber === r16Rounds[1] && !world.cupNextStageSeeded[`${primaryId}-QUARTAS`]) {
+    world.cupNextStageSeeded[`${primaryId}-QUARTAS`] = true;
     const winners = Object.values(world.fixtures)
-      .filter((f) => f.competitionId === 'libertadores' && f.cupStage === 'OITAVAS' && f.leg === 2 && f.played)
+      .filter((f) => f.competitionId === primaryId && f.cupStage === 'OITAVAS' && f.leg === 2 && f.played)
       .map((f) => f.winnerClubId)
       .filter((id): id is string => Boolean(id));
     for (let i = 0; i + 1 < winners.length; i += 2) {
       seedKnockoutPair(world, {
-        competitionId: 'libertadores',
+        competitionId: primaryId,
         stage: 'QUARTAS',
         pairIndex: i / 2 + 1,
         homeClubId: winners[i]!,
         awayClubId: winners[i + 1]!,
-        round1: CONTINENTAL_QF_ROUNDS[0],
-        round2: CONTINENTAL_QF_ROUNDS[1],
+        round1: qfRounds[0],
+        round2: qfRounds[1],
         isSingleLeg: false,
       });
     }
   }
 
-  // Quartas (Liberta + Sula)
-  if (completedRoundNumber === CONTINENTAL_QF_ROUNDS[0]) {
-    copyFirstLegScores(world, 'libertadores', 'QUARTAS');
-    copyFirstLegScores(world, 'sul-americana', 'QUARTAS');
+  // Quartas
+  if (completedRoundNumber === qfRounds[0]) {
+    copyFirstLegScores(world, primaryId, 'QUARTAS');
+    copyFirstLegScores(world, secondaryId, 'QUARTAS');
   }
-  if (completedRoundNumber === CONTINENTAL_QF_ROUNDS[1]) {
-    for (const compId of ['libertadores', 'sul-americana'] as const) {
+  if (completedRoundNumber === qfRounds[1]) {
+    for (const compId of [primaryId, secondaryId] as const) {
       if (world.cupNextStageSeeded[`${compId}-SEMIFINAL`]) continue;
       world.cupNextStageSeeded[`${compId}-SEMIFINAL`] = true;
       const winners = Object.values(world.fixtures)
@@ -948,21 +1227,21 @@ function advanceContinentalBrackets(
           pairIndex: i / 2 + 1,
           homeClubId: winners[i]!,
           awayClubId: winners[i + 1]!,
-          round1: CONTINENTAL_SF_ROUNDS[0],
-          round2: CONTINENTAL_SF_ROUNDS[1],
+          round1: sfRounds[0],
+          round2: sfRounds[1],
           isSingleLeg: false,
         });
       }
     }
   }
 
-  // Semifinais (Liberta + Sula)
-  if (completedRoundNumber === CONTINENTAL_SF_ROUNDS[0]) {
-    copyFirstLegScores(world, 'libertadores', 'SEMIFINAL');
-    copyFirstLegScores(world, 'sul-americana', 'SEMIFINAL');
+  // Semifinais
+  if (completedRoundNumber === sfRounds[0]) {
+    copyFirstLegScores(world, primaryId, 'SEMIFINAL');
+    copyFirstLegScores(world, secondaryId, 'SEMIFINAL');
   }
-  if (completedRoundNumber === CONTINENTAL_SF_ROUNDS[1]) {
-    for (const compId of ['libertadores', 'sul-americana'] as const) {
+  if (completedRoundNumber === sfRounds[1]) {
+    for (const compId of [primaryId, secondaryId] as const) {
       if (world.cupNextStageSeeded[`${compId}-FINAL`]) continue;
       world.cupNextStageSeeded[`${compId}-FINAL`] = true;
       const winners = Object.values(world.fixtures)
@@ -976,7 +1255,7 @@ function advanceContinentalBrackets(
           pairIndex: 1,
           homeClubId: winners[0]!,
           awayClubId: winners[1]!,
-          round1: CONTINENTAL_FINAL_ROUND,
+          round1: finalRound,
           isSingleLeg: true,
         });
       }
@@ -984,8 +1263,8 @@ function advanceContinentalBrackets(
   }
 
   // Finais (jogo único!)
-  if (completedRoundNumber === CONTINENTAL_FINAL_ROUND) {
-    for (const compId of ['libertadores', 'sul-americana'] as const) {
+  if (completedRoundNumber === finalRound) {
+    for (const compId of [primaryId, secondaryId] as const) {
       const comp = world.competitions[compId];
       const finalFix = Object.values(world.fixtures).find(
         (f) => f.competitionId === compId && f.cupStage === 'FINAL' && f.played,
@@ -1090,7 +1369,8 @@ export function advanceCupBracketIfStageCompleted(
   advanceContinentalBrackets(world, completedRoundNumber, rng);
   advanceNationalBrackets(world, completedRoundNumber);
 
-  const slot = CUP_TIMELINE_SLOTS.find(
+  const cupSlots = getCupTimelineSlots(world);
+  const slot = cupSlots.find(
     (s) => s.roundNumber === completedRoundNumber,
   );
   if (!slot) return;
@@ -1114,6 +1394,7 @@ export function advanceCupBracketIfStageCompleted(
 
   const currentIdx = CUP_STAGE_ORDER.indexOf(slot.cupStage);
   const nextStage = CUP_STAGE_ORDER[currentIdx + 1];
+  const cupName = world.competitions['copa-do-brasil']?.name ?? 'Copa do Brasil';
   if (!nextStage || winners.length < 2) {
     if (slot.cupStage === 'FINAL' && winners[0]) {
       const comp = world.competitions['copa-do-brasil'];
@@ -1125,8 +1406,8 @@ export function advanceCupBracketIfStageCompleted(
           round: completedRoundNumber,
           seasonYear: world.seasonYear,
           category: 'SEASON',
-          title: `${champ.name} é campeão da Copa do Brasil ${world.seasonYear}!`,
-          body: `Campanha histórica do ${champ.name} conquista o título nacional da Copa do Brasil.`,
+          title: `${champ.name} é campeão da ${cupName} ${world.seasonYear}!`,
+          body: `Campanha histórica do ${champ.name} conquista o título nacional da ${cupName}.`,
           relatedClubIds: [champ.id],
         });
       }
@@ -1141,7 +1422,7 @@ export function advanceCupBracketIfStageCompleted(
       round: completedRoundNumber,
       seasonYear: world.seasonYear,
       category: 'SEASON',
-      title: `Copa do Brasil: ${CUP_STAGE_LABELS[nextStage]} definida`,
+      title: `${cupName}: ${CUP_STAGE_LABELS[nextStage]} definida`,
       body: `${winners.length} clubes avançaram para a fase ${CUP_STAGE_LABELS[nextStage]}.`,
     });
   }

@@ -1,6 +1,7 @@
-import { ArrowRight, FileJson, Play, Shield, Trophy, Users, X } from 'lucide-react';
+import { ArrowRight, FileJson, Globe, Play, Shield, Trophy, Users, X } from 'lucide-react';
 import { useState } from 'react';
-import type { ClubPackData } from '@footbras/shared';
+import type { ClubPackData, WorldMode } from '@footbras/shared';
+import { EUROPEAN_LEAGUES } from '@footbras/engine';
 import { getApiBaseUrl, type SavedSession } from '../lib/ws-client';
 import { PackEditorScreen } from './PackEditorScreen';
 
@@ -18,6 +19,8 @@ export function HomeScreen({
   const [createName, setCreateName] = useState('');
   const [createPin, setCreatePin] = useState('');
   const [roomName, setRoomName] = useState('');
+  const [worldMode, setWorldMode] = useState<WorldMode>('BRAZIL');
+  const [primaryLeagueName, setPrimaryLeagueName] = useState<string>(EUROPEAN_LEAGUES[0]);
 
   const [joinCode, setJoinCode] = useState('');
   const [joinName, setJoinName] = useState('');
@@ -56,6 +59,8 @@ export function HomeScreen({
           hostName: createName.trim(),
           hostPin: createPin.trim(),
           customPack: customPack ?? undefined,
+          worldMode,
+          primaryLeagueName: worldMode === 'EUROPE' ? primaryLeagueName : undefined,
         }),
       });
       const data = (await res.json()) as {
@@ -233,9 +238,76 @@ export function HomeScreen({
                   maxLength={32}
                   value={roomName}
                   onChange={(e) => setRoomName(e.target.value)}
-                  placeholder="Ex: Brasileirão dos Amigos"
+                  placeholder={
+                    worldMode === 'EUROPE'
+                      ? `Ex: ${primaryLeagueName} dos Amigos`
+                      : 'Ex: Brasileirão dos Amigos'
+                  }
                   className="w-full min-h-[44px] rounded-xl border border-slate-700 bg-slate-950 px-3.5 text-sm text-white placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
                 />
+              </div>
+
+              {/* World Mode Selector: Brasil vs Europa + Champions */}
+              <div className="space-y-2">
+                <label className="block text-xs font-bold text-slate-300">
+                  Modo de Jogo
+                </label>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setWorldMode('BRAZIL')}
+                    className={`rounded-xl border p-2.5 text-left transition cursor-pointer ${
+                      worldMode === 'BRAZIL'
+                        ? 'border-emerald-400 bg-emerald-500/15 text-emerald-200'
+                        : 'border-slate-700 bg-slate-950 text-slate-300 hover:border-slate-600'
+                    }`}
+                  >
+                    <p className="text-xs font-black">🇧🇷 Brasil 2026</p>
+                    <p className="text-[10px] text-slate-400 mt-0.5">
+                      Estaduais, Séries A–D, Libertadores
+                    </p>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setWorldMode('EUROPE')}
+                    className={`rounded-xl border p-2.5 text-left transition cursor-pointer ${
+                      worldMode === 'EUROPE'
+                        ? 'border-sky-400 bg-sky-500/15 text-sky-200'
+                        : 'border-slate-700 bg-slate-950 text-slate-300 hover:border-slate-600'
+                    }`}
+                  >
+                    <p className="text-xs font-black flex items-center gap-1">
+                      <Globe className="h-3.5 w-3.5 text-sky-400" />
+                      Europa + Champions
+                    </p>
+                    <p className="text-[10px] text-slate-400 mt-0.5">
+                      Liga Europeia, Copa, UCL &amp; UEL
+                    </p>
+                  </button>
+                </div>
+
+                {worldMode === 'EUROPE' && (
+                  <div>
+                    <label
+                      htmlFor="eu-league"
+                      className="block text-[11px] font-bold text-sky-300 mb-1"
+                    >
+                      Liga Europeia Principal
+                    </label>
+                    <select
+                      id="eu-league"
+                      value={primaryLeagueName}
+                      onChange={(e) => setPrimaryLeagueName(e.target.value)}
+                      className="w-full min-h-[40px] rounded-xl border border-sky-500/40 bg-slate-950 px-3 text-sm font-bold text-white focus:border-sky-400 focus:outline-none"
+                    >
+                      {EUROPEAN_LEAGUES.map((lg) => (
+                        <option key={lg} value={lg}>
+                          {lg}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
               </div>
 
               {customPack && (

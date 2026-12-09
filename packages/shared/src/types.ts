@@ -27,6 +27,15 @@ export type DivisionId = 'A' | 'B' | 'C' | 'D';
 
 export type ClubLeagueTier = DivisionId | 'EXT';
 
+export type WorldMode = 'BRAZIL' | 'EUROPE';
+
+export type TrainingFocus =
+  | 'EQUILIBRADO'
+  | 'FISICO'
+  | 'ATAQUE'
+  | 'DEFESA'
+  | 'JOVENS';
+
 export type MatchSpeed = 1 | 2 | 4 | 'INSTANT';
 
 export type RoomPhase =
@@ -148,6 +157,9 @@ export interface Club {
   lineup: string[];
   bench: string[];
   tactics: ClubTactics;
+  trainingFocus?: TrainingFocus;
+  captainId?: string | null;
+  penaltyTakerId?: string | null;
   lastTicketRevenue: number;
   lastWagesPaid: number;
 }
@@ -211,6 +223,9 @@ export interface TransferOffer {
   offeredSalary: number;
   loanRounds?: number;
   wageSharePct?: number;
+  swapPlayerIds?: string[];
+  awaitingClubId?: string | null;
+  counterCount?: number;
   status: OfferStatus;
   createdRound: number;
   resolvedRound?: number;
@@ -388,6 +403,13 @@ export interface NewsItem {
   relatedClubIds?: string[];
 }
 
+export interface SeasonAwardsRecord {
+  topScorer?: { playerName: string; clubName: string; goals: number };
+  topAssister?: { playerName: string; clubName: string; assists: number };
+  goldenBall?: { playerName: string; clubName: string; score: number; position: Position };
+  bestManager?: { name: string; clubName: string };
+}
+
 export interface SeasonChampionRecord {
   seasonYear: number;
   serieA: string;
@@ -397,12 +419,17 @@ export interface SeasonChampionRecord {
   copaDoBrasil: string;
   libertadores?: string;
   sulAmericana?: string;
+  championsLeague?: string;
+  europaLeague?: string;
   copaAmerica?: string;
   stateChampions?: Record<string, string>;
+  awards?: SeasonAwardsRecord;
 }
 
 export interface WorldState {
   seasonYear: number;
+  worldMode?: WorldMode;
+  primaryLeagueName?: string;
   currentRound: number;
   totalRounds: number;
   seasonEnded: boolean;
@@ -445,6 +472,8 @@ export interface RoomState {
 
 export interface ClientWorldState {
   seasonYear: number;
+  worldMode?: WorldMode;
+  primaryLeagueName?: string;
   currentRound: number;
   totalRounds: number;
   seasonEnded: boolean;

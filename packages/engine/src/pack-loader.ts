@@ -8,8 +8,52 @@ import type {
   Player,
   Position,
   Trait,
+  WorldMode,
   WorldState,
 } from '@footbras/shared';
+
+export const EUROPEAN_LEAGUES = [
+  'Premier League',
+  'LALIGA EA SPORTS',
+  'Serie A Enilive',
+  'Bundesliga',
+  "Ligue 1 McDonald's",
+  'Liga Portugal',
+  'Eredivisie',
+] as const;
+
+export interface CreateWorldOptions {
+  worldMode?: WorldMode;
+  primaryLeagueName?: string;
+}
+
+function assignDefaultClubRoles(club: Club, players: Record<string, Player>): void {
+  const starters = club.lineup
+    .map((id) => players[id])
+    .filter((p): p is Player => Boolean(p));
+  if (starters.length === 0) return;
+
+  // Captain: oldest/most experienced strong starter (prefer ZAG/MEI/GOL or highest strength)
+  const captain = [...starters].sort((a, b) => {
+    const scoreA = a.strength + (a.age >= 27 ? 6 : 0) + (a.traits.includes('ESTRELA') ? 4 : 0);
+    const scoreB = b.strength + (b.age >= 27 ? 6 : 0) + (b.traits.includes('ESTRELA') ? 4 : 0);
+    return scoreB - scoreA;
+  })[0];
+  club.captainId = captain?.id ?? null;
+
+  // Penalty taker: best ATA/MEI starter (bonus for FINALIZACAO / ESTRELA)
+  const pen = [...starters].sort((a, b) => {
+    const posBonus = (p: Player) => (p.position === 'ATA' ? 12 : p.position === 'MEI' ? 7 : 0);
+    const traitBonus = (p: Player) =>
+      (p.traits.includes('FINALIZACAO') ? 6 : 0) + (p.traits.includes('ESTRELA') ? 3 : 0);
+    return (
+      b.strength + posBonus(b) + traitBonus(b) -
+      (a.strength + posBonus(a) + traitBonus(a))
+    );
+  })[0];
+  club.penaltyTakerId = pen?.id ?? null;
+  club.trainingFocus = 'EQUILIBRADO';
+}
 import { buildSeasonSchedule } from './calendar.js';
 import { ensureWorldManagementInitialized } from './club-management.js';
 import { autoCallUpNationalTeam, autoPickLineup } from './lineup.js';
@@ -301,7 +345,16 @@ export function createWorldFromPack(
   pack: ClubPackData,
   seed = 2026,
   seasonYear = 2026,
+  options?: CreateWorldOptions,
 ): WorldState {
+  const worldMode: WorldMode = options?.worldMode === 'EUROPE' ? 'EUROPE' : 'BRAZIL';
+  const primaryLeagueName =
+    worldMode === 'EUROPE'
+      ? options?.primaryLeagueName && EUROPEAN_LEAGUES.includes(options.primaryLeagueName as (typeof EUROPEAN_LEAGUES)[number])
+        ? options.primaryLeagueName
+        : 'Premier League'
+      : 'Brasileirão Série A';
+
   const rng = createRng(seed);
   const clubs: Record<string, Club> = {};
   const nationalTeams: Record<string, NationalTeam> = {};
@@ -328,15 +381,16 @@ export function createWorldFromPack(
             ? 30
             : 20;
 
+    const isForeignInCurrentMode = worldMode === 'EUROPE';
     const club: Club = {
       id: entry.id,
       name: entry.name,
       shortName: entry.shortName,
       state: entry.state,
       country,
-      isForeign: false,
+      isForeign: isForeignInCurrentMode,
       leagueName: `Brasileirão Série ${entry.division}`,
-      division: entry.division,
+      division: isForeignInCurrentMode ? 'EXT' : entry.division,
       primaryColor: entry.primaryColor,
       secondaryColor: entry.secondaryColor,
       reputation: entry.reputation,
@@ -353,6 +407,9 @@ export function createWorldFromPack(
         style: 'EQUILIBRADO',
         marking: 'NORMAL',
       },
+      trainingFocus: 'EQUILIBRADO',
+      captainId: null,
+      penaltyTakerId: null,
       lastTicketRevenue: 0,
       lastWagesPaid: 0,
     };
@@ -360,6 +417,7 @@ export function createWorldFromPack(
     const picked = autoPickLineup(club, players);
     club.lineup = picked.lineup;
     club.bench = picked.bench;
+    assignDefaultClubRoles(club, players);
     clubs[club.id] = club;
   }
 
@@ -378,24 +436,28 @@ export function createWorldFromPack(
       players[player.id] = player;
     }
 
+    const leagueName = fEntry.leagueName ?? 'Internacional';
+    const isPlayableDomestic =
+      worldMode === 'EUROPE' && leagueName === primaryLeagueName;
+
     const club: Club = {
       id: fEntry.id,
       name: fEntry.name,
       shortName: fEntry.shortName,
       state: fEntry.country,
       country: fEntry.country,
-      isForeign: true,
-      leagueName: fEntry.leagueName ?? 'Internacional',
-      division: 'EXT',
+      isForeign: !isPlayableDomestic,
+      leagueName,
+      division: isPlayableDomestic ? 'A' : 'EXT',
       primaryColor: fEntry.primaryColor,
       secondaryColor: fEntry.secondaryColor,
       reputation: fEntry.reputation,
-      boardConfidence: 80,
+      boardConfidence: isPlayableDomestic ? 75 : 80,
       cash: fEntry.initialCash,
       reservedFunds: 0,
       stadiumName: fEntry.stadiumName,
       stadiumCapacity: fEntry.stadiumCapacity,
-      ticketPrice: 65,
+      ticketPrice: isPlayableDomestic ? 90 : 65,
       lineup: [],
       bench: [],
       tactics: {
@@ -403,6 +465,9 @@ export function createWorldFromPack(
         style: 'EQUILIBRADO',
         marking: 'NORMAL',
       },
+      trainingFocus: 'EQUILIBRADO',
+      captainId: null,
+      penaltyTakerId: null,
       lastTicketRevenue: 0,
       lastWagesPaid: 0,
     };
@@ -410,6 +475,7 @@ export function createWorldFromPack(
     const picked = autoPickLineup(club, players);
     club.lineup = picked.lineup;
     club.bench = picked.bench;
+    assignDefaultClubRoles(club, players);
     clubs[club.id] = club;
   }
 
@@ -447,6 +513,8 @@ export function createWorldFromPack(
 
   const world: WorldState = {
     seasonYear,
+    worldMode,
+    primaryLeagueName,
     currentRound: 1,
     totalRounds: 1,
     seasonEnded: false,
@@ -468,7 +536,10 @@ export function createWorldFromPack(
         seasonYear,
         category: 'SEASON',
         title: `Temporada ${seasonYear} pronta para começar!`,
-        body: 'Estaduais, Brasileirão Séries A/B/C/D, Copa do Brasil, Libertadores, Sul-Americana e Copa América definidos!',
+        body:
+          worldMode === 'EUROPE'
+            ? `${primaryLeagueName}, Copa Nacional, UEFA Champions League e UEFA Europa League definidos!`
+            : 'Estaduais, Brasileirão Séries A/B/C/D, Copa do Brasil, Libertadores, Sul-Americana e Copa América definidos!',
       },
     ],
     championsHistory: [],

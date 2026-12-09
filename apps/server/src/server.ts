@@ -9,6 +9,7 @@ import type {
   ClientMessage,
   ClubPackData,
   PackForeignClubEntry,
+  WorldMode,
 } from '@footbras/shared';
 import { validateClubPack } from '@footbras/shared';
 import { RoomManager } from './room-manager.js';
@@ -117,6 +118,8 @@ export async function createFootbrasServer(options: CreateServerOptions = {}) {
       hostPin: string;
       seed?: number;
       customPack?: ClubPackData;
+      worldMode?: WorldMode;
+      primaryLeagueName?: string;
     };
   }>('/api/rooms', async (request, reply) => {
     try {

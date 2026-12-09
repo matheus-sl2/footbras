@@ -918,9 +918,22 @@ export function ClubTab({ room, onSend }: ClubTabProps) {
                     className="rounded-xl border border-slate-800 bg-slate-950/60 p-3 text-xs grid sm:grid-cols-4 gap-2"
                   >
                     <div className="font-black text-emerald-400">Temp. {rec.seasonYear}</div>
-                    <div>Série A: <strong>{rec.serieA}</strong></div>
-                    <div>Série B: <strong>{rec.serieB}</strong></div>
-                    <div>Copa do Brasil: <strong>{rec.copaDoBrasil}</strong></div>
+                    <div>
+                      {room.world.worldMode === 'EUROPE'
+                        ? `${room.world.primaryLeagueName ?? 'Liga'}:`
+                        : 'Série A:'}{' '}
+                      <strong>{rec.serieA}</strong>
+                    </div>
+                    {room.world.worldMode !== 'EUROPE' && (
+                      <div>Série B: <strong>{rec.serieB}</strong></div>
+                    )}
+                    <div>Copa: <strong>{rec.copaDoBrasil}</strong></div>
+                    {rec.championsLeague && (
+                      <div>Champions League: <strong className="text-sky-300">{rec.championsLeague}</strong></div>
+                    )}
+                    {rec.europaLeague && (
+                      <div>Europa League: <strong className="text-indigo-300">{rec.europaLeague}</strong></div>
+                    )}
                     {rec.libertadores && (
                       <div>Libertadores: <strong className="text-amber-300">{rec.libertadores}</strong></div>
                     )}
@@ -929,6 +942,20 @@ export function ClubTab({ room, onSend }: ClubTabProps) {
                     )}
                     {rec.copaAmerica && (
                       <div>Copa América: <strong className="text-emerald-300">{rec.copaAmerica}</strong></div>
+                    )}
+                    {rec.awards?.goldenBall && (
+                      <div>
+                        🏅 Bola de Ouro:{' '}
+                        <strong className="text-yellow-300">{rec.awards.goldenBall.playerName}</strong>
+                      </div>
+                    )}
+                    {rec.awards?.topScorer && (
+                      <div>
+                        ⚽ Artilheiro:{' '}
+                        <strong className="text-emerald-300">
+                          {rec.awards.topScorer.playerName} ({rec.awards.topScorer.goals}G)
+                        </strong>
+                      </div>
                     )}
                   </div>
                 ))}

@@ -45,6 +45,7 @@ export function submitTransferOffer(
     offerType?: OfferType;
     loanRounds?: number;
     wageSharePct?: number;
+    swapPlayerIds?: string[];
   },
 ):
   | {
@@ -76,12 +77,39 @@ export function submitTransferOffer(
     };
   }
 
+  const swapPlayerIds =
+    offerType === 'BUY' && player.clubId !== null
+      ? Array.from(new Set(params.swapPlayerIds ?? [])).slice(0, 2)
+      : [];
+
   const squadCount = getClubPlayers(buyer.id, world.players).length;
-  if (squadCount >= MAX_SQUAD_SIZE) {
+  if (squadCount - swapPlayerIds.length + 1 > MAX_SQUAD_SIZE) {
     return {
       ok: false,
       reason: `Limite máximo de ${MAX_SQUAD_SIZE} jogadores no elenco atingido.`,
     };
+  }
+  if (swapPlayerIds.length > 0 && squadCount - swapPlayerIds.length + 1 < MIN_SQUAD_SIZE) {
+    return {
+      ok: false,
+      reason: `Você precisa manter pelo menos ${MIN_SQUAD_SIZE} jogadores no elenco após a troca.`,
+    };
+  }
+
+  for (const sid of swapPlayerIds) {
+    const sp = world.players[sid];
+    if (!sp || sp.clubId !== buyer.id) {
+      return { ok: false, reason: 'Jogador incluído na troca não pertence ao seu elenco.' };
+    }
+    if (sp.loan) {
+      return { ok: false, reason: `${sp.name} está emprestado e não pode ser incluído na troca.` };
+    }
+    const alreadyInSwap = Object.values(world.offers).some(
+      (o) => o.status === 'PENDING' && o.fromClubId === buyer.id && o.swapPlayerIds?.includes(sid),
+    );
+    if (alreadyInSwap) {
+      return { ok: false, reason: `${sp.name} já está incluído em outra proposta pendente.` };
+    }
   }
 
   const amount = player.clubId === null ? 0 : Math.max(0, Math.round(params.amount));
@@ -140,6 +168,9 @@ export function submitTransferOffer(
     offeredSalary,
     loanRounds,
     wageSharePct,
+    swapPlayerIds: swapPlayerIds.length > 0 ? swapPlayerIds : undefined,
+    awaitingClubId: targetType === 'HUMAN_CLUB' ? player.clubId : null,
+    counterCount: 0,
     status: 'PENDING',
     createdRound: world.currentRound,
   };
@@ -170,7 +201,8 @@ export function cancelTransferOffer(
   }
 
   const buyer = world.clubs[offer.fromClubId];
-  if (buyer) {
+  // Only refund if funds are currently reserved (not awaiting buyer response to a seller counter-offer)
+  if (buyer && offer.awaitingClubId !== offer.fromClubId) {
     buyer.reservedFunds = Math.max(0, buyer.reservedFunds - offer.amount);
   }
   offer.status = 'CANCELLED';
@@ -182,7 +214,7 @@ export function cancelTransferOffer(
 function executeTransfer(
   world: WorldState,
   offer: TransferOffer,
-): { removedStarterFromSeller: boolean } {
+): { removedStarterFromSeller: boolean; removedStarterFromBuyer: boolean } {
   const buyer = world.clubs[offer.fromClubId]!;
   const seller = offer.toClubId ? world.clubs[offer.toClubId] : undefined;
   const player = world.players[offer.playerId]!;
@@ -202,6 +234,22 @@ function executeTransfer(
       seller.lineup = seller.lineup.filter((id) => id !== player.id);
     }
     seller.bench = seller.bench.filter((id) => id !== player.id);
+  }
+
+  let removedStarterFromBuyer = false;
+  if (!isLoan && seller && offer.swapPlayerIds && offer.swapPlayerIds.length > 0) {
+    for (const sid of offer.swapPlayerIds) {
+      const sp = world.players[sid];
+      if (!sp || sp.clubId !== buyer.id) continue;
+      if (buyer.lineup.includes(sid)) {
+        removedStarterFromBuyer = true;
+        buyer.lineup = buyer.lineup.filter((id) => id !== sid);
+      }
+      buyer.bench = buyer.bench.filter((id) => id !== sid);
+      sp.clubId = seller.id;
+      sp.listedForSale = false;
+      sp.loan = null;
+    }
   }
 
   player.clubId = buyer.id;
@@ -228,14 +276,69 @@ function executeTransfer(
   offer.status = 'ACCEPTED';
   offer.resolvedRound = world.currentRound;
 
-  return { removedStarterFromSeller };
+  return { removedStarterFromSeller, removedStarterFromBuyer };
+}
+
+export function counterHumanTransferOffer(
+  world: WorldState,
+  managers: Record<string, Manager>,
+  offerId: string,
+  responderClubId: string,
+  newAmount: number,
+):
+  | { ok: true; offer: TransferOffer; unreadyManagerIds: string[] }
+  | { ok: false; reason: string } {
+  const offer = world.offers[offerId];
+  if (!offer || offer.targetType !== 'HUMAN_CLUB' || offer.status !== 'PENDING') {
+    return { ok: false, reason: 'Proposta pendente entre técnicos não encontrada.' };
+  }
+  const awaiting = offer.awaitingClubId ?? offer.toClubId;
+  if (awaiting !== responderClubId) {
+    return { ok: false, reason: 'Aguardando resposta do outro técnico nesta negociação.' };
+  }
+  const buyer = world.clubs[offer.fromClubId];
+  const seller = offer.toClubId ? world.clubs[offer.toClubId] : undefined;
+  const player = world.players[offer.playerId];
+  if (!buyer || !seller || !player) {
+    return { ok: false, reason: 'Dados inválidos para contra-proposta.' };
+  }
+
+  const cleanAmount = Math.max(0, Math.round(newAmount));
+  const isSellerCountering = responderClubId === seller.id;
+
+  if (isSellerCountering) {
+    // Release buyer's old reservation; buyer will reserve/pay only if they accept the counter-offer
+    buyer.reservedFunds = Math.max(0, buyer.reservedFunds - offer.amount);
+    offer.amount = cleanAmount;
+    offer.awaitingClubId = buyer.id;
+  } else {
+    // Buyer is sending a revised offer back to seller -> reserve newAmount now
+    if (getAvailableCash(buyer) < cleanAmount) {
+      return { ok: false, reason: 'Saldo livre insuficiente para essa nova oferta.' };
+    }
+    buyer.reservedFunds += cleanAmount;
+    offer.amount = cleanAmount;
+    offer.awaitingClubId = seller.id;
+  }
+
+  offer.counterCount = (offer.counterCount ?? 0) + 1;
+
+  const otherClubId = isSellerCountering ? buyer.id : seller.id;
+  const otherMgr = getHumanManagerByClubId(managers, otherClubId);
+  const unreadyManagerIds: string[] = [];
+  if (otherMgr && otherMgr.ready) {
+    otherMgr.ready = false;
+    unreadyManagerIds.push(otherMgr.id);
+  }
+
+  return { ok: true, offer, unreadyManagerIds };
 }
 
 export function respondHumanTransferOffer(
   world: WorldState,
   managers: Record<string, Manager>,
   offerId: string,
-  sellerClubId: string,
+  responderClubId: string,
   accept: boolean,
 ):
   | {
@@ -245,45 +348,62 @@ export function respondHumanTransferOffer(
     }
   | { ok: false; reason: string } {
   const offer = world.offers[offerId];
-  if (!offer || offer.toClubId !== sellerClubId || offer.targetType !== 'HUMAN_CLUB') {
+  if (!offer || offer.targetType !== 'HUMAN_CLUB') {
     return { ok: false, reason: 'Proposta recebida não encontrada.' };
+  }
+  const awaiting = offer.awaitingClubId ?? offer.toClubId;
+  if (awaiting !== responderClubId) {
+    return { ok: false, reason: 'Esta proposta está aguardando resposta do outro clube.' };
   }
   if (offer.status !== 'PENDING') {
     return { ok: false, reason: 'Esta proposta já foi respondida.' };
   }
 
   const buyer = world.clubs[offer.fromClubId];
-  const seller = world.clubs[sellerClubId];
+  const seller = offer.toClubId ? world.clubs[offer.toClubId] : undefined;
   const player = world.players[offer.playerId];
   if (!buyer || !seller || !player) {
     return { ok: false, reason: 'Dados inválidos para concluir a transferência.' };
   }
 
+  const buyerAcceptingCounter = responderClubId === buyer.id;
+
   if (!accept) {
-    buyer.reservedFunds = Math.max(0, buyer.reservedFunds - offer.amount);
+    if (!buyerAcceptingCounter) {
+      buyer.reservedFunds = Math.max(0, buyer.reservedFunds - offer.amount);
+    }
     offer.status = 'REJECTED';
     offer.resolvedRound = world.currentRound;
-    offer.resolutionNote = `${seller.name} recusou a proposta.`;
+    offer.resolutionNote = buyerAcceptingCounter
+      ? `${buyer.name} recusou a contra-proposta do ${seller.name}.`
+      : `${seller.name} recusou a proposta.`;
     world.news.unshift({
       id: `news-tr-rej-${offer.id}`,
       round: world.currentRound,
       seasonYear: world.seasonYear,
       category: 'TRANSFER',
-      title: `${seller.name} recusa oferta por ${player.name}`,
-      body: `${buyer.name} ofereceu R$ ${(offer.amount / 1_000_000).toFixed(2)}M, mas ${seller.name} optou por manter o jogador.`,
+      title: `${buyerAcceptingCounter ? buyer.name : seller.name} encerra negociação por ${player.name}`,
+      body: `As conversas entre ${buyer.name} e ${seller.name} por ${player.name} (R$ ${(offer.amount / 1_000_000).toFixed(2)}M) não avançaram.`,
       relatedClubIds: [buyer.id, seller.id],
     });
     return { ok: true, cancelledCompetingOffers: [], unreadyManagerIds: [] };
   }
 
-  // Validate squad minimum on seller and maximum on buyer
-  if (getClubPlayers(seller.id, world.players).length <= MIN_SQUAD_SIZE) {
+  const swapCount = offer.swapPlayerIds?.length ?? 0;
+  for (const sid of offer.swapPlayerIds ?? []) {
+    const sp = world.players[sid];
+    if (!sp || sp.clubId !== buyer.id || sp.loan) {
+      return { ok: false, reason: 'Um dos jogadores incluídos na troca não está mais disponível.' };
+    }
+  }
+
+  if (getClubPlayers(seller.id, world.players).length - 1 + swapCount < MIN_SQUAD_SIZE) {
     return {
       ok: false,
-      reason: `Você precisa manter pelo menos ${MIN_SQUAD_SIZE} jogadores no elenco.`,
+      reason: `${seller.name} precisa manter pelo menos ${MIN_SQUAD_SIZE} jogadores no elenco.`,
     };
   }
-  if (getClubPlayers(buyer.id, world.players).length >= MAX_SQUAD_SIZE) {
+  if (getClubPlayers(buyer.id, world.players).length - swapCount + 1 > MAX_SQUAD_SIZE) {
     return {
       ok: false,
       reason: `${buyer.name} atingiu o limite máximo de elenco.`,
@@ -292,15 +412,26 @@ export function respondHumanTransferOffer(
   if (player.loan) {
     return { ok: false, reason: 'Este jogador já está emprestado.' };
   }
-  if (buyer.cash < offer.amount) {
+  if (buyerAcceptingCounter) {
+    if (getAvailableCash(buyer) < offer.amount) {
+      return { ok: false, reason: 'Saldo livre insuficiente para aceitar esta contra-proposta.' };
+    }
+    buyer.reservedFunds += offer.amount;
+  } else if (buyer.cash < offer.amount) {
     return { ok: false, reason: 'O comprador não possui saldo suficiente.' };
   }
 
   const isLoan = (offer.offerType ?? 'BUY') === 'LOAN';
-  const { removedStarterFromSeller } = executeTransfer(world, offer);
+  const swapNames = (offer.swapPlayerIds ?? [])
+    .map((sid) => world.players[sid]?.name)
+    .filter(Boolean)
+    .join(' + ');
+  const { removedStarterFromSeller, removedStarterFromBuyer } = executeTransfer(world, offer);
   offer.resolutionNote = isLoan
     ? `Empréstimo fechado entre ${seller.name} e ${buyer.name} por ${offer.loanRounds ?? 20} rodadas (${offer.wageSharePct ?? 100}% salário).`
-    : `Negociação direta fechada entre ${seller.name} e ${buyer.name}.`;
+    : swapNames
+      ? `Troca fechada: ${player.name} no ${buyer.name} por ${swapNames} + R$ ${(offer.amount / 1_000_000).toFixed(2)}M.`
+      : `Negociação direta fechada entre ${seller.name} e ${buyer.name}.`;
 
   // Conflict C2: cancel ALL other PENDING offers for the same player and refund their reservedFunds
   const cancelledCompetingOffers: TransferOffer[] = [];
@@ -311,7 +442,7 @@ export function respondHumanTransferOffer(
       other.status === 'PENDING'
     ) {
       const otherBuyer = world.clubs[other.fromClubId];
-      if (otherBuyer) {
+      if (otherBuyer && other.awaitingClubId !== other.fromClubId) {
         otherBuyer.reservedFunds = Math.max(0, otherBuyer.reservedFunds - other.amount);
       }
       other.status = 'CANCELLED';
@@ -329,6 +460,13 @@ export function respondHumanTransferOffer(
       unreadyManagerIds.push(sellerMgr.id);
     }
   }
+  if (removedStarterFromBuyer) {
+    const buyerMgr = getHumanManagerByClubId(managers, buyer.id);
+    if (buyerMgr && buyerMgr.ready) {
+      buyerMgr.ready = false;
+      unreadyManagerIds.push(buyerMgr.id);
+    }
+  }
 
   world.news.unshift({
     id: `news-tr-acc-${offer.id}`,
@@ -337,10 +475,14 @@ export function respondHumanTransferOffer(
     category: 'TRANSFER',
     title: isLoan
       ? `${player.name} chega emprestado ao ${buyer.name}!`
-      : `${player.name} é o novo reforço do ${buyer.name}!`,
+      : swapNames
+        ? `Troca fechada! ${player.name} vai para o ${buyer.name}!`
+        : `${player.name} é o novo reforço do ${buyer.name}!`,
     body: isLoan
       ? `${seller.name} cedeu ${player.name} por empréstimo ao ${buyer.name} por ${offer.loanRounds ?? 20} rodadas (taxa R$ ${(offer.amount / 1_000_000).toFixed(2)}M, ${offer.wageSharePct ?? 100}% do salário).`
-      : `${buyer.name} fechou contratação junto ao ${seller.name} por R$ ${(offer.amount / 1_000_000).toFixed(2)}M.`,
+      : swapNames
+        ? `${buyer.name} enviou ${swapNames} + R$ ${(offer.amount / 1_000_000).toFixed(2)}M ao ${seller.name} por ${player.name}.`
+        : `${buyer.name} fechou contratação junto ao ${seller.name} por R$ ${(offer.amount / 1_000_000).toFixed(2)}M.`,
     relatedClubIds: [buyer.id, seller.id],
   });
 
@@ -437,7 +579,13 @@ export function resolvePendingAIOffers(
         }
       } else {
         const minSalary = Math.round(player.salary * (player.clubId ? 1.0 : 0.85));
-        const priceOk = minPrice !== null && offer.amount >= minPrice;
+        const swapValue = (offer.swapPlayerIds ?? []).reduce((sum, sid) => {
+          const sp = world.players[sid];
+          if (!sp || sp.clubId !== offer.fromClubId || sp.loan) return sum;
+          return sum + Math.round(sp.marketValue * 0.85);
+        }, 0);
+        const effectiveOfferValue = offer.amount + swapValue;
+        const priceOk = minPrice !== null && effectiveOfferValue >= minPrice;
         const salaryOk = offer.offeredSalary >= minSalary;
 
         if (priceOk && salaryOk && buyerOk) {

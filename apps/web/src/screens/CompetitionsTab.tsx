@@ -1,8 +1,10 @@
-import { Flag, Globe, Trophy } from 'lucide-react';
+import { Award, Flag, Globe, Trophy } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import {
   computeCompetitionGroupStandings,
   computeDivisionStandings,
+  computeGoldenBallRanking,
+  computeTopAssisters,
   computeTopScorers,
   CUP_STAGE_LABELS,
   CUP_STAGE_ORDER,
@@ -20,13 +22,15 @@ type CompViewTab =
   | 'CDB'
   | 'LIBERTADORES'
   | 'SUL_AMERICANA'
-  | 'COPA_AMERICA';
+  | 'COPA_AMERICA'
+  | 'AWARDS';
 
 export function CompetitionsTab({ room }: CompetitionsTabProps) {
+  const isEurope = room.world.worldMode === 'EUROPE';
   const viewer = room.managers[room.viewerManagerId];
   const myClub = viewer?.clubId ? room.world.clubs[viewer.clubId] : undefined;
   const defaultDiv: DivisionId =
-    myClub && myClub.division !== 'EXT' ? myClub.division : 'A';
+    !isEurope && myClub && myClub.division !== 'EXT' ? myClub.division : 'A';
   const [tab, setTab] = useState<CompViewTab>(defaultDiv);
   const [stateCompId, setStateCompId] = useState<string>('est-sp');
 
@@ -38,7 +42,15 @@ export function CompetitionsTab({ room }: CompetitionsTabProps) {
   }, [worldAsFull, tab]);
 
   const topScorers = useMemo(
-    () => computeTopScorers(worldAsFull, 12),
+    () => computeTopScorers(worldAsFull, 15),
+    [worldAsFull],
+  );
+  const topAssisters = useMemo(
+    () => computeTopAssisters(worldAsFull, 15),
+    [worldAsFull],
+  );
+  const goldenBallRace = useMemo(
+    () => computeGoldenBallRanking(worldAsFull, 15),
     [worldAsFull],
   );
 
@@ -220,22 +232,29 @@ export function CompetitionsTab({ room }: CompetitionsTabProps) {
     );
   };
 
+  const primaryLeagueLabel =
+    room.world.primaryLeagueName ?? room.world.competitions['serie-a']?.name ?? 'Liga';
+  const cupLabel =
+    room.world.competitions['copa-do-brasil']?.name ?? 'Copa do Brasil';
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap gap-2">
-        <button
-          type="button"
-          onClick={() => setTab('ESTADUAIS')}
-          className={`min-h-[42px] rounded-xl px-4 py-2 text-xs font-black transition cursor-pointer ${
-            tab === 'ESTADUAIS'
-              ? 'bg-sky-400 text-slate-950'
-              : 'bg-slate-900 border border-slate-800 text-slate-300 hover:bg-slate-800'
-          }`}
-        >
-          Estaduais
-        </button>
+        {!isEurope && (
+          <button
+            type="button"
+            onClick={() => setTab('ESTADUAIS')}
+            className={`min-h-[42px] rounded-xl px-4 py-2 text-xs font-black transition cursor-pointer ${
+              tab === 'ESTADUAIS'
+                ? 'bg-sky-400 text-slate-950'
+                : 'bg-slate-900 border border-slate-800 text-slate-300 hover:bg-slate-800'
+            }`}
+          >
+            Estaduais
+          </button>
+        )}
 
-        {(['A', 'B', 'C', 'D'] as const).map((div) => (
+        {(isEurope ? (['A'] as const) : (['A', 'B', 'C', 'D'] as const)).map((div) => (
           <button
             key={div}
             type="button"
@@ -246,7 +265,7 @@ export function CompetitionsTab({ room }: CompetitionsTabProps) {
                 : 'bg-slate-900 border border-slate-800 text-slate-300 hover:bg-slate-800'
             }`}
           >
-            Série {div}
+            {isEurope ? primaryLeagueLabel : `Série ${div}`}
           </button>
         ))}
 
@@ -260,7 +279,7 @@ export function CompetitionsTab({ room }: CompetitionsTabProps) {
           }`}
         >
           <Trophy className="h-3.5 w-3.5" />
-          Copa do Brasil
+          {cupLabel}
         </button>
 
         <button
@@ -273,7 +292,7 @@ export function CompetitionsTab({ room }: CompetitionsTabProps) {
           }`}
         >
           <Globe className="h-3.5 w-3.5" />
-          Libertadores
+          {isEurope ? 'Champions League' : 'Libertadores'}
         </button>
 
         <button
@@ -285,36 +304,200 @@ export function CompetitionsTab({ room }: CompetitionsTabProps) {
               : 'bg-slate-900 border border-slate-800 text-slate-300 hover:bg-slate-800'
           }`}
         >
-          Sul-Americana
+          {isEurope ? 'Europa League' : 'Sul-Americana'}
         </button>
+
+        {!isEurope && (
+          <button
+            type="button"
+            onClick={() => setTab('COPA_AMERICA')}
+            className={`min-h-[42px] inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-black transition cursor-pointer ${
+              tab === 'COPA_AMERICA'
+                ? 'bg-emerald-400 text-slate-950'
+                : 'bg-slate-900 border border-slate-800 text-slate-300 hover:bg-slate-800'
+            }`}
+          >
+            <Flag className="h-3.5 w-3.5" />
+            Copa América
+          </button>
+        )}
 
         <button
           type="button"
-          onClick={() => setTab('COPA_AMERICA')}
+          onClick={() => setTab('AWARDS')}
           className={`min-h-[42px] inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-black transition cursor-pointer ${
-            tab === 'COPA_AMERICA'
-              ? 'bg-emerald-400 text-slate-950'
+            tab === 'AWARDS'
+              ? 'bg-yellow-400 text-slate-950'
               : 'bg-slate-900 border border-slate-800 text-slate-300 hover:bg-slate-800'
           }`}
         >
-          <Flag className="h-3.5 w-3.5" />
-          Copa América
+          <Award className="h-3.5 w-3.5" />
+          Artilharia &amp; Prêmios
         </button>
       </div>
 
+      {tab === 'AWARDS' ? (
+        <div className="space-y-6">
+          <div className="grid gap-4 lg:grid-cols-3">
+            {/* Artilharia */}
+            <section className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4 space-y-3">
+              <h3 className="text-sm font-black text-emerald-400">
+                ⚽ Artilharia ({room.world.seasonYear})
+              </h3>
+              {topScorers.length === 0 ? (
+                <p className="text-xs text-slate-400">Nenhum gol marcado ainda.</p>
+              ) : (
+                <div className="space-y-1.5">
+                  {topScorers.map((s, idx) => (
+                    <div
+                      key={s.playerId}
+                      className="flex items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-950/60 px-3 py-2 text-xs"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate font-bold text-white">
+                          {idx + 1}. {s.playerName}
+                        </p>
+                        <p className="text-[11px] text-slate-400">
+                          {s.position} • {s.clubName}
+                        </p>
+                      </div>
+                      <div className="text-right shrink-0 tabular-nums">
+                        <span className="font-black text-emerald-400">{s.goals} gols</span>
+                        <span className="block text-[10px] text-slate-400">{s.assists} assist.</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+
+            {/* Garçom (Assistências) */}
+            <section className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4 space-y-3">
+              <h3 className="text-sm font-black text-sky-400">
+                🎯 Líderes em Assistências ({room.world.seasonYear})
+              </h3>
+              {topAssisters.length === 0 ? (
+                <p className="text-xs text-slate-400">Nenhuma assistência registrada ainda.</p>
+              ) : (
+                <div className="space-y-1.5">
+                  {topAssisters.map((s, idx) => (
+                    <div
+                      key={s.playerId}
+                      className="flex items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-950/60 px-3 py-2 text-xs"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate font-bold text-white">
+                          {idx + 1}. {s.playerName}
+                        </p>
+                        <p className="text-[11px] text-slate-400">
+                          {s.position} • {s.clubName}
+                        </p>
+                      </div>
+                      <div className="text-right shrink-0 tabular-nums">
+                        <span className="font-black text-sky-400">{s.assists} assist.</span>
+                        <span className="block text-[10px] text-slate-400">{s.goals} gols</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+
+            {/* Corrida pela Bola de Ouro */}
+            <section className="rounded-2xl border border-amber-500/30 bg-amber-950/15 p-4 space-y-3">
+              <h3 className="text-sm font-black text-amber-300">
+                🏅 Corrida pela Bola de Ouro ({room.world.seasonYear})
+              </h3>
+              {goldenBallRace.length === 0 ? (
+                <p className="text-xs text-slate-400">A disputa começa com os primeiros jogos.</p>
+              ) : (
+                <div className="space-y-1.5">
+                  {goldenBallRace.map((g, idx) => (
+                    <div
+                      key={g.playerId}
+                      className="flex items-center justify-between gap-2 rounded-xl border border-amber-500/20 bg-slate-950/70 px-3 py-2 text-xs"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate font-bold text-white">
+                          {idx === 0 ? '🥇 ' : idx === 1 ? '🥈 ' : idx === 2 ? '🥉 ' : `${idx + 1}. `}
+                          {g.playerName}
+                        </p>
+                        <p className="text-[11px] text-slate-400">
+                          {g.position} • {g.clubName} • OVR {g.strength}
+                        </p>
+                      </div>
+                      <div className="text-right shrink-0 tabular-nums">
+                        <span className="font-black text-amber-300">{g.score} pts</span>
+                        <span className="block text-[10px] text-slate-400">
+                          {g.goals}G / {g.assists}A
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+          </div>
+
+          {room.world.championsHistory.some((h) => h.awards) && (
+            <section className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4 space-y-3">
+              <h3 className="text-sm font-black text-white">
+                Prêmios Individuais das Temporadas Anteriores
+              </h3>
+              <div className="space-y-2">
+                {room.world.championsHistory
+                  .filter((h) => h.awards)
+                  .map((h) => (
+                    <div
+                      key={h.seasonYear}
+                      className="rounded-xl border border-slate-800 bg-slate-950/60 p-3 text-xs grid sm:grid-cols-4 gap-2"
+                    >
+                      <div className="font-black text-amber-300">Temp. {h.seasonYear}</div>
+                      {h.awards?.goldenBall && (
+                        <div>
+                          🏅 Bola de Ouro:{' '}
+                          <strong className="text-white">{h.awards.goldenBall.playerName}</strong>{' '}
+                          <span className="text-slate-400">({h.awards.goldenBall.clubName})</span>
+                        </div>
+                      )}
+                      {h.awards?.topScorer && (
+                        <div>
+                          ⚽ Artilheiro:{' '}
+                          <strong className="text-emerald-300">{h.awards.topScorer.playerName}</strong>{' '}
+                          ({h.awards.topScorer.goals}G)
+                        </div>
+                      )}
+                      {h.awards?.topAssister && (
+                        <div>
+                          🎯 Garçom:{' '}
+                          <strong className="text-sky-300">{h.awards.topAssister.playerName}</strong>{' '}
+                          ({h.awards.topAssister.assists}A)
+                        </div>
+                      )}
+                    </div>
+                  ))}
+              </div>
+            </section>
+          )}
+        </div>
+      ) : (
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="lg:col-span-2 rounded-2xl border border-slate-800 bg-slate-900/70 overflow-hidden">
           {tab === 'A' || tab === 'B' || tab === 'C' || tab === 'D' ? (
             <>
               <div className="border-b border-slate-800 px-4 py-3 flex items-center justify-between">
                 <h2 className="text-base font-extrabold text-white">
-                  Brasileirão Série {tab} — {room.world.seasonYear}
+                  {isEurope ? primaryLeagueLabel : `Brasileirão Série ${tab}`} — {room.world.seasonYear}
                 </h2>
                 <div className="flex gap-3 text-[11px] font-bold">
                   <span className="text-emerald-400">
-                    {tab === 'A' ? 'G6 Libertadores' : 'G4 Acesso'}
+                    {isEurope
+                      ? 'G4 Champions League'
+                      : tab === 'A'
+                        ? 'G6 Libertadores'
+                        : 'G4 Acesso'}
                   </span>
-                  {tab !== 'D' && <span className="text-rose-400">Z4 Rebaixamento</span>}
+                  {!isEurope && tab !== 'D' && <span className="text-rose-400">Z4 Rebaixamento</span>}
                 </div>
               </div>
               <div className="overflow-x-auto">
@@ -423,25 +606,34 @@ export function CompetitionsTab({ room }: CompetitionsTabProps) {
           ) : tab === 'CDB' ? (
             renderGroupAndKnockout('copa-do-brasil')
           ) : tab === 'LIBERTADORES' ? (
-            renderGroupAndKnockout('libertadores')
+            renderGroupAndKnockout(isEurope ? 'champions-league' : 'libertadores')
           ) : tab === 'SUL_AMERICANA' ? (
-            renderGroupAndKnockout('sul-americana')
+            renderGroupAndKnockout(isEurope ? 'europa-league' : 'sul-americana')
           ) : (
             renderGroupAndKnockout('copa-america')
           )}
         </div>
 
         <aside className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4 space-y-3 h-fit">
-          <h3 className="text-sm font-extrabold text-white">
-            Artilharia da Temporada
-          </h3>
+          <div className="flex items-center justify-between">
+            <h3 className="text-sm font-extrabold text-white">
+              Artilharia da Temporada
+            </h3>
+            <button
+              type="button"
+              onClick={() => setTab('AWARDS')}
+              className="text-[11px] font-bold text-amber-300 hover:underline cursor-pointer"
+            >
+              Ver prêmios →
+            </button>
+          </div>
           {topScorers.length === 0 ? (
             <p className="text-xs text-slate-400">
               Os artilheiros aparecerão após o início das partidas.
             </p>
           ) : (
             <div className="space-y-2">
-              {topScorers.map((s, idx) => (
+              {topScorers.slice(0, 10).map((s, idx) => (
                 <div
                   key={s.playerId}
                   className="flex items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-950/60 px-3 py-2 text-xs"
@@ -462,6 +654,7 @@ export function CompetitionsTab({ room }: CompetitionsTabProps) {
           )}
         </aside>
       </div>
+      )}
     </div>
   );
 }

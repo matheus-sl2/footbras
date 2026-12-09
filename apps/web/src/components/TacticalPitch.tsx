@@ -13,6 +13,7 @@ interface TacticalPitchProps {
   secondaryColor: string;
   selectedPlayerId: string | null;
   hoveredPlayerId?: string | null;
+  captainId?: string | null;
   yellowCardedIds?: string[];
   sentOffCount?: number;
   onSlotClick: (slotIndex: number, player: Player | null) => void;
@@ -102,6 +103,7 @@ export function TacticalPitch({
   secondaryColor,
   selectedPlayerId,
   hoveredPlayerId = null,
+  captainId = null,
   yellowCardedIds = [],
   sentOffCount = 0,
   onSlotClick,
@@ -379,9 +381,9 @@ export function TacticalPitch({
                   />
                 </div>
 
-                {/* Nameplate — iconic FIFA lime highlight when selected */}
+                {/* Nameplate — iconic FIFA lime highlight when selected + Captain C badge */}
                 <div
-                  className={`mt-0.5 max-w-full rounded px-1.5 py-[1px] text-[10px] font-extrabold truncate shadow transition ${
+                  className={`mt-0.5 max-w-full inline-flex items-center gap-1 rounded px-1.5 py-[1px] text-[10px] font-extrabold shadow transition ${
                     isSelected
                       ? 'bg-lime-300 text-slate-950 ring-1 ring-lime-200'
                       : isDragOver
@@ -389,7 +391,15 @@ export function TacticalPitch({
                         : 'bg-[#07142e]/85 text-slate-100'
                   }`}
                 >
-                  {shortPlayerName(player.name)}
+                  {captainId === player.id && (
+                    <span
+                      className="inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-sm bg-amber-400 text-[9px] font-black text-slate-950 leading-none"
+                      title="Capitão do time (+1.8% força coletiva)"
+                    >
+                      C
+                    </span>
+                  )}
+                  <span className="truncate">{shortPlayerName(player.name)}</span>
                 </div>
               </>
             ) : (

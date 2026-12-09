@@ -11,6 +11,7 @@ import type {
   RoomState,
   ServerMessage,
   TransferOffer,
+  WorldMode,
 } from '@footbras/shared';
 import { validateClubPack } from '@footbras/shared';
 import {
@@ -23,6 +24,7 @@ import {
   autoPickNationalLineup,
   cancelActiveSponsor,
   cancelTransferOffer,
+  counterHumanTransferOffer,
   createRng,
   createWorldFromPack,
   ensureWorldManagementInitialized,
@@ -89,6 +91,8 @@ export class RoomManager {
     hostPin: string;
     seed?: number;
     customPack?: ClubPackData;
+    worldMode?: WorldMode;
+    primaryLeagueName?: string;
   }): Promise<{ code: string; managerId: string; token: string }> {
     const cleanName = params.hostName.trim();
     const cleanPin = params.hostPin.trim();
@@ -117,7 +121,10 @@ export class RoomManager {
     }
 
     const seed = params.seed ?? Math.floor(Math.random() * 1_000_000) + 1;
-    const world = createWorldFromPack(packToUse, seed, 2026);
+    const world = createWorldFromPack(packToUse, seed, 2026, {
+      worldMode: params.worldMode,
+      primaryLeagueName: params.primaryLeagueName,
+    });
     const managerId = `mgr-1-${Date.now()}`;
     const now = Date.now();
 
@@ -569,6 +576,47 @@ export class RoomManager {
         break;
       }
 
+      case 'club:set_training': {
+        if (!manager.clubId || room.phase !== 'BETWEEN_ROUNDS') return;
+        const club = room.world.clubs[manager.clubId];
+        if (!club) return;
+        const allowed = ['EQUILIBRADO', 'FISICO', 'ATAQUE', 'DEFESA', 'JOVENS'] as const;
+        if (!allowed.includes(msg.focus)) return;
+        club.trainingFocus = msg.focus;
+        this.patchAndScheduleSave(room, { clubIds: [club.id] });
+        break;
+      }
+
+      case 'club:set_roles': {
+        if (!manager.clubId || room.phase !== 'BETWEEN_ROUNDS') return;
+        const club = room.world.clubs[manager.clubId];
+        if (!club) return;
+        if (msg.captainId !== undefined) {
+          if (msg.captainId === null) {
+            club.captainId = null;
+          } else {
+            const cap = room.world.players[msg.captainId];
+            if (!cap || cap.clubId !== club.id) {
+              return this.sendError(code, managerId, 'INVALID_ROLE', 'Capitão inválido.');
+            }
+            club.captainId = cap.id;
+          }
+        }
+        if (msg.penaltyTakerId !== undefined) {
+          if (msg.penaltyTakerId === null) {
+            club.penaltyTakerId = null;
+          } else {
+            const pen = room.world.players[msg.penaltyTakerId];
+            if (!pen || pen.clubId !== club.id) {
+              return this.sendError(code, managerId, 'INVALID_ROLE', 'Batedor de pênaltis inválido.');
+            }
+            club.penaltyTakerId = pen.id;
+          }
+        }
+        this.patchAndScheduleSave(room, { clubIds: [club.id] });
+        break;
+      }
+
       case 'transfer:make_offer': {
         if (!manager.clubId || room.phase !== 'BETWEEN_ROUNDS') return;
         const res = submitTransferOffer(room.world, room.managers, {
@@ -579,6 +627,7 @@ export class RoomManager {
           offerType: msg.offerType,
           loanRounds: msg.loanRounds,
           wageSharePct: msg.wageSharePct,
+          swapPlayerIds: msg.swapPlayerIds,
         });
         if (!res.ok) {
           return this.sendError(code, managerId, 'OFFER_REJECTED', res.reason);
@@ -628,6 +677,44 @@ export class RoomManager {
         break;
       }
 
+      case 'transfer:counter_offer': {
+        if (!manager.clubId || room.phase !== 'BETWEEN_ROUNDS') return;
+        const res = counterHumanTransferOffer(
+          room.world,
+          room.managers,
+          msg.offerId,
+          manager.clubId,
+          msg.amount,
+        );
+        if (!res.ok) {
+          return this.sendError(code, managerId, 'COUNTER_FAILED', res.reason);
+        }
+        const offer = res.offer;
+        this.sendToast(code, managerId, 'success', 'Contra-proposta enviada!');
+        const otherClubId =
+          offer.fromClubId === manager.clubId ? offer.toClubId : offer.fromClubId;
+        const otherMgr = Object.values(room.managers).find(
+          (m) => m.clubId === otherClubId,
+        );
+        if (otherMgr) {
+          const playerName = room.world.players[offer.playerId]?.name ?? 'jogador';
+          this.sendToast(
+            code,
+            otherMgr.id,
+            'warning',
+            `Você recebeu uma contra-proposta por ${playerName} (R$ ${offer.amount.toLocaleString('pt-BR')})!`,
+          );
+        }
+        const affectedClubs = [offer.fromClubId];
+        if (offer.toClubId) affectedClubs.push(offer.toClubId);
+        this.patchAndScheduleSave(room, {
+          clubIds: affectedClubs,
+          offers: true,
+          managers: res.unreadyManagerIds.length > 0,
+        });
+        break;
+      }
+
       case 'transfer:respond_offer': {
         if (!manager.clubId || room.phase !== 'BETWEEN_ROUNDS') return;
         const targetOffer = room.world.offers[msg.offerId];
@@ -642,7 +729,15 @@ export class RoomManager {
           return this.sendError(code, managerId, 'RESPOND_FAILED', res.reason);
         }
         const affectedClubs = new Set<string>([manager.clubId]);
-        if (targetOffer) affectedClubs.add(targetOffer.fromClubId);
+        const affectedPlayers: string[] = [];
+        if (targetOffer) {
+          affectedClubs.add(targetOffer.fromClubId);
+          if (targetOffer.toClubId) affectedClubs.add(targetOffer.toClubId);
+          affectedPlayers.push(targetOffer.playerId);
+          if (targetOffer.swapPlayerIds) {
+            affectedPlayers.push(...targetOffer.swapPlayerIds);
+          }
+        }
         for (const cancelled of res.cancelledCompetingOffers) {
           affectedClubs.add(cancelled.fromClubId);
           const otherMgr = Object.values(room.managers).find(
@@ -662,12 +757,12 @@ export class RoomManager {
             code,
             uid,
             'warning',
-            'Você vendeu um titular! Seu "Pronto" foi desmarcado para ajustar a escalação.',
+            'Você negociou um titular! Seu "Pronto" foi desmarcado para ajustar a escalação.',
           );
         }
         this.patchAndScheduleSave(room, {
           clubIds: [...affectedClubs],
-          playerIds: targetOffer ? [targetOffer.playerId] : [],
+          playerIds: affectedPlayers,
           offers: true,
           managers: res.unreadyManagerIds.length > 0,
           news: true,
@@ -1560,6 +1655,8 @@ export class RoomManager {
       managers: publicManagers,
       world: {
         seasonYear: room.world.seasonYear,
+        worldMode: room.world.worldMode ?? 'BRAZIL',
+        primaryLeagueName: room.world.primaryLeagueName,
         currentRound: room.world.currentRound,
         totalRounds: room.world.totalRounds,
         seasonEnded: room.world.seasonEnded,

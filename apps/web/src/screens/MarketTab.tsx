@@ -1,4 +1,4 @@
-import { Check, Handshake, RotateCcw, Search, Tag, X } from 'lucide-react';
+import { ArrowLeftRight, Check, Handshake, RotateCcw, Search, Tag, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type {
   ClientMessage,
@@ -37,6 +37,9 @@ export function MarketTab({ room, onSend }: MarketTabProps) {
   const [offerSalary, setOfferSalary] = useState<number>(0);
   const [loanRounds, setLoanRounds] = useState<number>(20);
   const [wageSharePct, setWageSharePct] = useState<number>(100);
+  const [swapPlayerIds, setSwapPlayerIds] = useState<string[]>([]);
+  const [counterOfferId, setCounterOfferId] = useState<string | null>(null);
+  const [counterAmount, setCounterAmount] = useState<number>(0);
   const dialogRef = useRef<HTMLDialogElement | null>(null);
 
   const viewer = room.managers[room.viewerManagerId];
@@ -55,18 +58,20 @@ export function MarketTab({ room, onSend }: MarketTabProps) {
   const mySentPending = useMemo(() => {
     if (!myClub) return [];
     return Object.values(room.world.offers).filter(
-      (o) => o.fromClubId === myClub.id && o.status === 'PENDING',
+      (o) =>
+        o.fromClubId === myClub.id &&
+        o.status === 'PENDING' &&
+        o.awaitingClubId !== myClub.id,
     );
   }, [myClub, room.world.offers]);
 
   const receivedPending = useMemo(() => {
     if (!myClub) return [];
-    return Object.values(room.world.offers).filter(
-      (o) =>
-        o.toClubId === myClub.id &&
-        o.targetType === 'HUMAN_CLUB' &&
-        o.status === 'PENDING',
-    );
+    return Object.values(room.world.offers).filter((o) => {
+      if (o.status !== 'PENDING' || o.targetType !== 'HUMAN_CLUB') return false;
+      const awaiting = o.awaitingClubId ?? o.toClubId;
+      return awaiting === myClub.id;
+    });
   }, [myClub, room.world.offers]);
 
   const recentResolved = useMemo(() => {
@@ -153,6 +158,7 @@ export function MarketTab({ room, onSend }: MarketTabProps) {
     const mode: OfferType = player.clubId === null ? 'BUY' : initialMode;
     setModalPlayer(player);
     setOfferType(mode);
+    setSwapPlayerIds([]);
     if (mode === 'LOAN') {
       const suggestedLoanFee = Math.max(
         50_000,
@@ -207,7 +213,9 @@ export function MarketTab({ room, onSend }: MarketTabProps) {
       offerType: isLoan ? 'LOAN' : 'BUY',
       loanRounds: isLoan ? loanRounds : undefined,
       wageSharePct: isLoan ? wageSharePct : undefined,
+      swapPlayerIds: !isLoan && swapPlayerIds.length > 0 ? swapPlayerIds : undefined,
     });
+    setSwapPlayerIds([]);
     setModalPlayer(null);
   };
 
@@ -227,62 +235,145 @@ export function MarketTab({ room, onSend }: MarketTabProps) {
 
         <div className="md:col-span-2 rounded-2xl border border-slate-800 bg-slate-900/80 p-4 space-y-2">
           <h3 className="text-xs font-black uppercase tracking-wider text-amber-300">
-            Propostas Recebidas de Amigos ({receivedPending.length})
+            Negociações Aguardando Sua Resposta ({receivedPending.length})
           </h3>
           {receivedPending.length === 0 ? (
             <p className="text-xs text-slate-400">
-              Nenhuma proposta de outro técnico aguardando sua resposta.
+              Nenhuma proposta ou contra-proposta aguardando sua resposta.
             </p>
           ) : (
             <div className="space-y-2">
               {receivedPending.map((offer) => {
                 const p = room.world.players[offer.playerId];
                 const buyer = room.world.clubs[offer.fromClubId];
+                const seller = offer.toClubId ? room.world.clubs[offer.toClubId] : null;
                 if (!p || !buyer) return null;
+                const isCounterToMeAsBuyer = offer.fromClubId === myClub.id;
+                const swapNames = (offer.swapPlayerIds ?? [])
+                  .map((id) => room.world.players[id]?.name)
+                  .filter(Boolean);
+                const isCountering = counterOfferId === offer.id;
                 return (
                   <div
                     key={offer.id}
-                    className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/30 bg-amber-950/20 px-3 py-2.5"
+                    className="rounded-xl border border-amber-500/30 bg-amber-950/20 px-3 py-2.5 space-y-2"
                   >
-                    <div className="text-xs">
-                      <span
-                        className={`mr-1.5 rounded px-1.5 py-0.5 text-[10px] font-black ${
-                          (offer.offerType ?? 'BUY') === 'LOAN'
-                            ? 'bg-indigo-500/30 text-indigo-200'
-                            : 'bg-emerald-500/20 text-emerald-300'
-                        }`}
-                      >
-                        {(offer.offerType ?? 'BUY') === 'LOAN' ? 'EMPRÉSTIMO' : 'COMPRA'}
-                      </span>
-                      <span className="font-extrabold text-white">{buyer.name}</span> quer{' '}
-                      <span className="font-extrabold text-amber-300">{p.name}</span> (Força {p.strength}) por{' '}
-                      <strong className="text-emerald-300">{formatCurrency(offer.amount)}</strong>
-                      {(offer.offerType ?? 'BUY') === 'LOAN' && (
-                        <span className="text-indigo-200">
-                          {' '}• {offer.loanRounds ?? 20} rodadas • {offer.wageSharePct ?? 100}% salário
-                        </span>
-                      )}
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div className="text-xs space-y-0.5">
+                        <div>
+                          <span
+                            className={`mr-1.5 rounded px-1.5 py-0.5 text-[10px] font-black ${
+                              (offer.offerType ?? 'BUY') === 'LOAN'
+                                ? 'bg-indigo-500/30 text-indigo-200'
+                                : 'bg-emerald-500/20 text-emerald-300'
+                            }`}
+                          >
+                            {(offer.offerType ?? 'BUY') === 'LOAN' ? 'EMPRÉSTIMO' : 'COMPRA'}
+                          </span>
+                          {(offer.counterCount ?? 0) > 0 && (
+                            <span className="mr-1.5 rounded bg-sky-500/25 px-1.5 py-0.5 text-[10px] font-black text-sky-200">
+                              CONTRA-PROPOSTA #{offer.counterCount}
+                            </span>
+                          )}
+                          {isCounterToMeAsBuyer ? (
+                            <>
+                              <span className="font-extrabold text-white">{seller?.name ?? 'Clube'}</span> fez contra-proposta por{' '}
+                              <span className="font-extrabold text-amber-300">{p.name}</span>: pede{' '}
+                              <strong className="text-emerald-300">{formatCurrency(offer.amount)}</strong>
+                            </>
+                          ) : (
+                            <>
+                              <span className="font-extrabold text-white">{buyer.name}</span> quer{' '}
+                              <span className="font-extrabold text-amber-300">{p.name}</span> (Força {p.strength}) por{' '}
+                              <strong className="text-emerald-300">{formatCurrency(offer.amount)}</strong>
+                            </>
+                          )}
+                          {(offer.offerType ?? 'BUY') === 'LOAN' && (
+                            <span className="text-indigo-200">
+                              {' '}• {offer.loanRounds ?? 20} rodadas • {offer.wageSharePct ?? 100}% salário
+                            </span>
+                          )}
+                        </div>
+                        {swapNames.length > 0 && (
+                          <div className="text-[11px] font-bold text-sky-300 flex items-center gap-1">
+                            <ArrowLeftRight className="h-3 w-3 shrink-0" />
+                            Troca incluída: {swapNames.join(', ')}
+                          </div>
+                        )}
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setCounterOfferId(null);
+                            onSend({ type: 'transfer:respond_offer', offerId: offer.id, accept: true });
+                          }}
+                          className="inline-flex min-h-[34px] items-center gap-1 rounded-lg bg-emerald-500 px-3 py-1 text-xs font-black text-slate-950 hover:bg-emerald-400 cursor-pointer"
+                        >
+                          <Check className="h-3.5 w-3.5" /> Aceitar
+                        </button>
+                        {(offer.counterCount ?? 0) < 6 && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (isCountering) {
+                                setCounterOfferId(null);
+                              } else {
+                                setCounterOfferId(offer.id);
+                                setCounterAmount(
+                                  Math.round(
+                                    offer.amount * (isCounterToMeAsBuyer ? 0.9 : 1.15),
+                                  ),
+                                );
+                              }
+                            }}
+                            className="inline-flex min-h-[34px] items-center gap-1 rounded-lg bg-sky-500/20 border border-sky-400/50 px-2.5 py-1 text-xs font-bold text-sky-200 hover:bg-sky-500/30 cursor-pointer"
+                          >
+                            <ArrowLeftRight className="h-3.5 w-3.5" /> Contra-proposta
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setCounterOfferId(null);
+                            onSend({ type: 'transfer:respond_offer', offerId: offer.id, accept: false });
+                          }}
+                          className="inline-flex min-h-[34px] items-center gap-1 rounded-lg bg-rose-500/20 border border-rose-500/40 px-3 py-1 text-xs font-bold text-rose-200 hover:bg-rose-500/30 cursor-pointer"
+                        >
+                          <X className="h-3.5 w-3.5" /> Recusar
+                        </button>
+                      </div>
                     </div>
-                    <div className="flex gap-2">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          onSend({ type: 'transfer:respond_offer', offerId: offer.id, accept: true })
-                        }
-                        className="inline-flex min-h-[36px] items-center gap-1 rounded-lg bg-emerald-500 px-3 py-1 text-xs font-black text-slate-950 hover:bg-emerald-400 cursor-pointer"
-                      >
-                        <Check className="h-3.5 w-3.5" /> Aceitar
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          onSend({ type: 'transfer:respond_offer', offerId: offer.id, accept: false })
-                        }
-                        className="inline-flex min-h-[36px] items-center gap-1 rounded-lg bg-rose-500/20 border border-rose-500/40 px-3 py-1 text-xs font-bold text-rose-200 hover:bg-rose-500/30 cursor-pointer"
-                      >
-                        <X className="h-3.5 w-3.5" /> Recusar
-                      </button>
-                    </div>
+
+                    {isCountering && (
+                      <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-amber-500/20">
+                        <label className="text-[11px] font-bold text-slate-300">
+                          Novo valor (R$):
+                        </label>
+                        <input
+                          type="number"
+                          min={0}
+                          step={50000}
+                          value={counterAmount}
+                          onChange={(e) => setCounterAmount(Number(e.target.value))}
+                          className="w-40 min-h-[34px] rounded-lg border border-sky-500/40 bg-slate-950 px-2.5 text-xs font-bold text-white tabular-nums"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onSend({
+                              type: 'transfer:counter_offer',
+                              offerId: offer.id,
+                              amount: Math.max(0, Math.round(counterAmount)),
+                            });
+                            setCounterOfferId(null);
+                          }}
+                          className="min-h-[34px] rounded-lg bg-sky-400 px-3 py-1 text-xs font-black text-slate-950 hover:bg-sky-300 cursor-pointer"
+                        >
+                          Enviar Contra-proposta
+                        </button>
+                      </div>
+                    )}
                   </div>
                 );
               })}
@@ -326,6 +417,11 @@ export function MarketTab({ room, onSend }: MarketTabProps) {
                         {(o.offerType ?? 'BUY') === 'LOAN'
                           ? `Taxa ${formatCurrency(o.amount)} • ${o.loanRounds ?? 20} rodadas • ${o.wageSharePct ?? 100}% salário`
                           : `Taxa ${formatCurrency(o.amount)} • Salário ${formatCurrency(o.offeredSalary)}`}
+                        {o.swapPlayerIds && o.swapPlayerIds.length > 0 && (
+                          <span className="block text-sky-300">
+                            + Troca: {o.swapPlayerIds.map((id) => room.world.players[id]?.name).filter(Boolean).join(', ')}
+                          </span>
+                        )}
                       </p>
                     </div>
                     <button
@@ -781,6 +877,60 @@ export function MarketTab({ room, onSend }: MarketTabProps) {
                   onChange={(e) => setOfferSalary(Number(e.target.value))}
                   className="w-full min-h-[44px] rounded-xl border border-slate-700 bg-slate-950 px-3 text-sm font-bold text-white tabular-nums"
                 />
+              </div>
+            )}
+
+            {/* Player-Swap + Cash selector (BUY offers to clubs only) */}
+            {modalPlayer.clubId !== null && offerType === 'BUY' && (
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <label className="text-xs font-bold text-sky-300 flex items-center gap-1">
+                    <ArrowLeftRight className="h-3.5 w-3.5" />
+                    Envolver jogadores na troca (opcional, até 2)
+                  </label>
+                  {swapPlayerIds.length > 0 && (
+                    <span className="text-[11px] font-bold text-emerald-300 tabular-nums">
+                      +{' '}
+                      {formatCurrency(
+                        swapPlayerIds.reduce(
+                          (s, id) => s + (room.world.players[id]?.marketValue ?? 0),
+                          0,
+                        ),
+                      )}
+                    </span>
+                  )}
+                </div>
+                <div className="max-h-28 overflow-y-auto rounded-xl border border-slate-800 bg-slate-950 p-2 flex flex-wrap gap-1.5">
+                  {mySquad
+                    .filter((p) => !p.loan)
+                    .map((p) => {
+                      const selected = swapPlayerIds.includes(p.id);
+                      const disabled = !selected && swapPlayerIds.length >= 2;
+                      return (
+                        <button
+                          key={p.id}
+                          type="button"
+                          disabled={disabled}
+                          onClick={() =>
+                            setSwapPlayerIds((prev) =>
+                              prev.includes(p.id)
+                                ? prev.filter((id) => id !== p.id)
+                                : prev.length < 2
+                                  ? [...prev, p.id]
+                                  : prev,
+                            )
+                          }
+                          className={`rounded-lg border px-2 py-1 text-[11px] font-bold transition cursor-pointer disabled:opacity-40 ${
+                            selected
+                              ? 'border-sky-400 bg-sky-500/25 text-sky-200'
+                              : 'border-slate-800 bg-slate-900 text-slate-300 hover:border-slate-600'
+                          }`}
+                        >
+                          {p.position} {p.name} ({p.strength})
+                        </button>
+                      );
+                    })}
+                </div>
               </div>
             )}
 
