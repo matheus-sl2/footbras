@@ -229,7 +229,7 @@ export function App() {
     room && viewer?.clubId
       ? Object.values(room.world.offers).filter(
           (o) =>
-            o.toClubId === viewer.clubId &&
+            (o.awaitingClubId ?? o.toClubId) === viewer.clubId &&
             o.targetType === 'HUMAN_CLUB' &&
             o.status === 'PENDING',
         ).length

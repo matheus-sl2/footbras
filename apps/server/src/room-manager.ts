@@ -37,6 +37,7 @@ import {
   returnLoanPlayerEarly,
   scoutYouthProspects,
   signSponsorOffer,
+  simulateFullRoundInstant,
   startRoundLiveMatches,
   startStadiumUpgrade,
   stepMatchMinute,
@@ -936,6 +937,118 @@ export class RoomManager {
       case 'round:force_advance': {
         if (!manager.isHost || room.phase !== 'BETWEEN_ROUNDS') return;
         await this.startLiveMatchday(room);
+        break;
+      }
+
+      case 'round:quick_simulate': {
+        if (!manager.isHost) {
+          return this.sendError(
+            code,
+            managerId,
+            'NOT_HOST',
+            'Apenas o criador da sala pode simular rodadas ou campeonatos.',
+          );
+        }
+        if (room.phase !== 'BETWEEN_ROUNDS') return;
+        if (room.world.seasonEnded) {
+          return this.sendError(
+            code,
+            managerId,
+            'SEASON_ENDED',
+            'A temporada já terminou.',
+          );
+        }
+
+        const isEurope = room.world.worldMode === 'EUROPE';
+        if (msg.mode === 'SKIP_STATE' && (isEurope || room.world.currentRound > 9)) {
+          return this.sendError(
+            code,
+            managerId,
+            'STATE_ALREADY_DONE',
+            'Os campeonatos estaduais já foram concluídos nesta temporada.',
+          );
+        }
+
+        const startRound = room.world.currentRound;
+        let roundsSimulated = 0;
+        let lastMatches: Record<string, import('@footbras/shared').MatchLiveState> = {};
+        let lastRoundNum = startRound;
+
+        const shouldContinue = (): boolean => {
+          if (room.world.seasonEnded) return false;
+          if (roundsSimulated >= 100) return false;
+          switch (msg.mode) {
+            case 'CURRENT_ROUND':
+              return roundsSimulated < 1;
+            case 'SKIP_STATE':
+              return room.world.currentRound <= 9;
+            case 'NEXT_5_ROUNDS':
+              return roundsSimulated < 5;
+            case 'REST_OF_SEASON':
+              return true;
+          }
+        };
+
+        while (shouldContinue()) {
+          lastRoundNum = room.world.currentRound;
+          const rng = createRng(
+            room.world.seed + room.world.seasonYear * 10_000 + lastRoundNum * 37,
+          );
+          lastMatches = simulateFullRoundInstant(room.world, room.managers, rng);
+          roundsSimulated++;
+        }
+
+        for (const m of Object.values(room.managers)) {
+          m.ready = false;
+        }
+
+        if (room.world.seasonEnded) {
+          room.live = {
+            matches: lastMatches,
+            pausedBy: [],
+            halftimePaused: false,
+            halftimeReadyManagerIds: [],
+            effectiveSpeed: 'INSTANT',
+            playerEnergies: {},
+          };
+          room.phase = 'POST_MATCH';
+        } else {
+          room.live = null;
+          room.phase = 'BETWEEN_ROUNDS';
+        }
+
+        await this.persistAndBroadcast(room);
+
+        // Send tailored toast to every manager
+        for (const m of Object.values(room.managers)) {
+          if (msg.mode === 'CURRENT_ROUND' && m.clubId) {
+            const myMatch = Object.values(lastMatches).find(
+              (mt) =>
+                !mt.isNationalMatch &&
+                (mt.home.clubId === m.clubId || mt.away.clubId === m.clubId),
+            );
+            if (myMatch) {
+              const hName = room.world.clubs[myMatch.home.clubId]?.shortName ?? 'CAS';
+              const aName = room.world.clubs[myMatch.away.clubId]?.shortName ?? 'FOR';
+              this.sendToast(
+                code,
+                m.id,
+                'info',
+                `⚡ Rodada ${lastRoundNum} simulada! ${hName} ${myMatch.homeGoals} x ${myMatch.awayGoals} ${aName}`,
+              );
+              continue;
+            }
+          }
+          const summaryMsg =
+            msg.mode === 'SKIP_STATE'
+              ? `⚡ Estaduais simulados (${roundsSimulated} rodadas)! Brasileirão pronto para começar.`
+              : msg.mode === 'REST_OF_SEASON'
+                ? `⚡ Restante da temporada simulado (${roundsSimulated} rodadas)! Confira os campeões.`
+                : msg.mode === 'NEXT_5_ROUNDS'
+                  ? `⚡ ${roundsSimulated} rodada(s) simulada(s) rapidamente!`
+                  : `⚡ Rodada ${lastRoundNum} simulada instantaneamente!`;
+          this.sendToast(code, m.id, 'info', summaryMsg);
+        }
         break;
       }
 

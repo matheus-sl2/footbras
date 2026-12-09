@@ -27,6 +27,12 @@ export interface ClientStatePatch {
   live?: LiveSessionState | null;
 }
 
+export type QuickSimMode =
+  | 'CURRENT_ROUND'
+  | 'SKIP_STATE'
+  | 'NEXT_5_ROUNDS'
+  | 'REST_OF_SEASON';
+
 export type ClientMessage =
   | { type: 'ping' }
   | { type: 'lobby:select_club'; clubId: string }
@@ -79,6 +85,7 @@ export type ClientMessage =
   | { type: 'national:update_tactics'; tactics: ClubTactics }
   | { type: 'round:toggle_ready'; ready: boolean }
   | { type: 'round:force_advance' }
+  | { type: 'round:quick_simulate'; mode: QuickSimMode }
   | { type: 'manager:set_ai_takeover'; targetManagerId: string; enabled: boolean }
   | { type: 'manager:remove'; targetManagerId: string }
   | { type: 'match:set_speed'; speed: MatchSpeed }

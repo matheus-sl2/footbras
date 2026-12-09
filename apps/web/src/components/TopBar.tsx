@@ -1,6 +1,17 @@
-import { Check, Copy, Flag, LogOut, ShieldAlert, Users, Wifi, WifiOff, X } from 'lucide-react';
+import {
+  Check,
+  Copy,
+  FastForward,
+  Flag,
+  LogOut,
+  ShieldAlert,
+  Users,
+  Wifi,
+  WifiOff,
+  X,
+} from 'lucide-react';
 import { useState } from 'react';
-import type { ClientRoomState, ClientMessage } from '@footbras/shared';
+import type { ClientMessage, ClientRoomState, QuickSimMode } from '@footbras/shared';
 import { formatCurrency, getContrastTextColor } from '../lib/format';
 import { ClubBadge } from './ClubBadge';
 
@@ -13,7 +24,21 @@ interface TopBarProps {
 
 export function TopBar({ room, wsStatus, onSend, onLeave }: TopBarProps) {
   const [copied, setCopied] = useState(false);
+  const [simMenuOpen, setSimMenuOpen] = useState(false);
+  const [confirmSimMode, setConfirmSimMode] = useState<QuickSimMode | null>(null);
   const viewer = room.managers[room.viewerManagerId];
+  const isBrazilStatePhase =
+    room.world.worldMode !== 'EUROPE' && room.world.currentRound <= 9;
+
+  const triggerQuickSim = (mode: QuickSimMode, needsConfirm: boolean) => {
+    if (needsConfirm && confirmSimMode !== mode) {
+      setConfirmSimMode(mode);
+      return;
+    }
+    setConfirmSimMode(null);
+    setSimMenuOpen(false);
+    onSend({ type: 'round:quick_simulate', mode });
+  };
   const club = viewer?.clubId ? room.world.clubs[viewer.clubId] : undefined;
   const nationalTeam = viewer?.nationalTeamId
     ? room.world.nationalTeams?.[viewer.nationalTeamId]
@@ -216,16 +241,129 @@ export function TopBar({ room, wsStatus, onSend, onLeave }: TopBarProps) {
             })}
           </div>
 
-          {viewer?.isHost && room.phase === 'BETWEEN_ROUNDS' && managersList.length > 1 && (
-            <button
-              type="button"
-              onClick={() => onSend({ type: 'round:force_advance' })}
-              className="inline-flex items-center gap-1 rounded-md border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 text-[11px] font-semibold text-amber-300 hover:bg-amber-500/20 cursor-pointer"
-              title="Iniciar rodada mesmo se algum técnico ainda não marcou Pronto"
-            >
-              <ShieldAlert className="h-3 w-3" />
-              Forçar início da rodada
-            </button>
+          {viewer?.isHost && room.phase === 'BETWEEN_ROUNDS' && (
+            <div className="flex flex-wrap items-center gap-2 relative">
+              {/* Quick Simulate Menu (Host) */}
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSimMenuOpen((v) => !v);
+                    setConfirmSimMode(null);
+                  }}
+                  className="inline-flex items-center gap-1 rounded-md border border-sky-500/40 bg-sky-500/15 px-2.5 py-1 text-[11px] font-bold text-sky-200 hover:bg-sky-500/25 cursor-pointer"
+                  title="Simular rodada atual ou pular campeonatos inteiros (ex: Estaduais)"
+                >
+                  <FastForward className="h-3.5 w-3.5" />
+                  Simular Rápido
+                </button>
+
+                {simMenuOpen && (
+                  <div className="absolute right-0 mt-1.5 w-64 rounded-xl border border-slate-700 bg-slate-900 p-2 shadow-2xl z-50 space-y-1.5">
+                    <div className="flex items-center justify-between px-1.5 pb-1 border-b border-slate-800">
+                      <span className="text-[10px] font-black uppercase tracking-wider text-sky-300">
+                        Simulação Rápida (Criador)
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSimMenuOpen(false);
+                          setConfirmSimMode(null);
+                        }}
+                        className="text-slate-400 hover:text-white cursor-pointer"
+                        aria-label="Fechar menu de simulação"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => triggerQuickSim('CURRENT_ROUND', false)}
+                      className="w-full rounded-lg bg-slate-800/80 hover:bg-slate-800 px-2.5 py-2 text-left transition cursor-pointer"
+                    >
+                      <p className="text-xs font-extrabold text-white">
+                        ⚡ Simular esta rodada (R{room.world.currentRound})
+                      </p>
+                      <p className="text-[10px] text-slate-400">
+                        Calcula os placares na hora sem abrir o telão ao vivo.
+                      </p>
+                    </button>
+
+                    {isBrazilStatePhase && (
+                      <button
+                        type="button"
+                        onClick={() => triggerQuickSim('SKIP_STATE', true)}
+                        className={`w-full rounded-lg border px-2.5 py-2 text-left transition cursor-pointer ${
+                          confirmSimMode === 'SKIP_STATE'
+                            ? 'border-emerald-400 bg-emerald-500/25'
+                            : 'border-emerald-500/40 bg-emerald-950/40 hover:bg-emerald-950/70'
+                        }`}
+                      >
+                        <p className="text-xs font-extrabold text-emerald-300">
+                          {confirmSimMode === 'SKIP_STATE'
+                            ? 'Confirmar: Pular Estaduais agora?'
+                            : '⏩ Pular Estaduais (ir p/ Brasileirão)'}
+                        </p>
+                        <p className="text-[10px] text-slate-300">
+                          Simula até a R9 e vai direto para a 1ª rodada do Brasileirão.
+                        </p>
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={() => triggerQuickSim('NEXT_5_ROUNDS', true)}
+                      className={`w-full rounded-lg px-2.5 py-2 text-left transition cursor-pointer ${
+                        confirmSimMode === 'NEXT_5_ROUNDS'
+                          ? 'bg-sky-500/25 border border-sky-400'
+                          : 'bg-slate-800/80 hover:bg-slate-800'
+                      }`}
+                    >
+                      <p className="text-xs font-extrabold text-sky-200">
+                        {confirmSimMode === 'NEXT_5_ROUNDS'
+                          ? 'Confirmar: Simular 5 rodadas?'
+                          : '⏭️ Simular próximas 5 rodadas'}
+                      </p>
+                      <p className="text-[10px] text-slate-400">
+                        Avança o calendário rapidamente mantendo tudo atualizado.
+                      </p>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => triggerQuickSim('REST_OF_SEASON', true)}
+                      className={`w-full rounded-lg border px-2.5 py-2 text-left transition cursor-pointer ${
+                        confirmSimMode === 'REST_OF_SEASON'
+                          ? 'border-rose-400 bg-rose-500/25'
+                          : 'border-rose-500/30 bg-rose-950/30 hover:bg-rose-950/50'
+                      }`}
+                    >
+                      <p className="text-xs font-extrabold text-rose-200">
+                        {confirmSimMode === 'REST_OF_SEASON'
+                          ? 'Confirmar: Simular fim da temporada?'
+                          : '🏁 Simular até o fim da temporada'}
+                      </p>
+                      <p className="text-[10px] text-slate-400">
+                        Simula todas as rodadas restantes até a definição dos campeões.
+                      </p>
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {managersList.length > 1 && (
+                <button
+                  type="button"
+                  onClick={() => onSend({ type: 'round:force_advance' })}
+                  className="inline-flex items-center gap-1 rounded-md border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 text-[11px] font-semibold text-amber-300 hover:bg-amber-500/20 cursor-pointer"
+                  title="Iniciar rodada mesmo se algum técnico ainda não marcou Pronto"
+                >
+                  <ShieldAlert className="h-3 w-3" />
+                  Forçar início da rodada
+                </button>
+              )}
+            </div>
           )}
         </div>
       </div>
