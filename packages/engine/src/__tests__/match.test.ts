@@ -4,9 +4,12 @@ import { describe, expect, it } from 'vitest';
 import type { ClubPackData } from '@footbras/shared';
 import {
   applyLiveSubstitution,
+  applyLiveSwapPositions,
+  applyLiveTactics,
   createMatchLiveState,
   createRng,
   createWorldFromPack,
+  FORMATION_LAYOUT,
   stepMatchMinute,
 } from '../index.js';
 
@@ -86,5 +89,44 @@ describe('Simulador de Partida & Regras de Substituição (C5)', () => {
     }
     expect(match.minute).toBe(90);
     expect(match.finished).toBe(true);
+  });
+
+  it('altera formação ao vivo reorganizando posições e permite trocar jogadores em campo sem gastar substituição', () => {
+    const world = createWorldFromPack(loadPack(), 512);
+    const home = world.clubs['flamengo']!;
+    const away = world.clubs['palmeiras']!;
+    const fixture = Object.values(world.fixtures).find(
+      (f) => f.competitionId === 'serie-a',
+    )!;
+    const rng = createRng(512);
+    const match = createMatchLiveState(fixture, home, away, world.players, rng);
+
+    expect(match.home.tactics.formation).toBe('4-4-2');
+    expect(FORMATION_LAYOUT['4-3-3']).toHaveLength(11);
+
+    // Change formation live to 4-3-3
+    const tacRes = applyLiveTactics(
+      match,
+      'home',
+      { formation: '4-3-3', style: 'OFENSIVO', marking: 'NORMAL' },
+      home.name,
+      world.players,
+    );
+    expect(tacRes.ok).toBe(true);
+    expect(match.home.tactics.formation).toBe('4-3-3');
+    expect(match.home.tactics.style).toBe('OFENSIVO');
+    // Goalkeeper remains in slot 0
+    expect(world.players[match.home.onPitch[0]!]?.position).toBe('GOL');
+    // Event logged in match narration
+    expect(match.events.some((e) => e.text.includes('4-3-3'))).toBe(true);
+
+    // Swap two on-pitch players without spending a substitution
+    const pA = match.home.onPitch[9]!;
+    const pB = match.home.onPitch[10]!;
+    const swapRes = applyLiveSwapPositions(match, 'home', pA, pB);
+    expect(swapRes.ok).toBe(true);
+    expect(match.home.onPitch[9]).toBe(pB);
+    expect(match.home.onPitch[10]).toBe(pA);
+    expect(match.home.substitutionsMade).toBe(0);
   });
 });

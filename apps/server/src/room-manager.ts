@@ -15,6 +15,7 @@ import { validateClubPack } from '@footbras/shared';
 import {
   advanceToNextSeason,
   applyLiveSubstitution,
+  applyLiveSwapPositions,
   applyLiveTactics,
   autoCallUpNationalTeam,
   autoPickLineup,
@@ -1032,14 +1033,51 @@ export class RoomManager {
               : null;
         if (!side) return;
 
-        const res = applyLiveTactics(match, side, msg.tactics);
-        if (!res.ok) {
-          return this.sendError(code, managerId, 'TACTICS_FAILED', res.reason);
-        }
         const team = match.isNationalMatch
           ? room.world.nationalTeams[managedId]
           : room.world.clubs[managedId];
+
+        const res = applyLiveTactics(
+          match,
+          side,
+          msg.tactics,
+          team?.name,
+          room.world.players,
+        );
+        if (!res.ok) {
+          return this.sendError(code, managerId, 'TACTICS_FAILED', res.reason);
+        }
         if (team) team.tactics = { ...msg.tactics };
+        this.broadcastLiveTick(room);
+        break;
+      }
+
+      case 'match:swap_positions': {
+        if (room.phase !== 'MATCHDAY_LIVE' || !room.live) return;
+        const match = room.live.matches[msg.fixtureId];
+        if (!match) return;
+        const managedId = match.isNationalMatch
+          ? manager.nationalTeamId
+          : manager.clubId;
+        if (!managedId) return;
+
+        const side =
+          match.home.clubId === managedId
+            ? 'home'
+            : match.away.clubId === managedId
+              ? 'away'
+              : null;
+        if (!side) return;
+
+        const res = applyLiveSwapPositions(
+          match,
+          side,
+          msg.playerAId,
+          msg.playerBId,
+        );
+        if (!res.ok) {
+          return this.sendError(code, managerId, 'SWAP_FAILED', res.reason);
+        }
         this.broadcastLiveTick(room);
         break;
       }

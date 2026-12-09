@@ -203,6 +203,32 @@ describe('Integração Multiplayer WebSocket + Persistência SQLite', () => {
       await cHost.waitFor((s) => s.live?.pausedBy.length === 1);
       expect(cHost.latest!.live?.pausedBy).toContain(friendAuth.managerId);
 
+      // Test live formation change + live position swap while match is paused
+      const flaMatch = Object.values(cHost.latest!.live!.matches).find(
+        (m) => m.home.clubId === 'flamengo' || m.away.clubId === 'flamengo',
+      )!;
+      const flaSide = flaMatch.home.clubId === 'flamengo' ? 'home' : 'away';
+      cHost.send({
+        type: 'match:change_tactics',
+        fixtureId: flaMatch.fixtureId,
+        tactics: { formation: '3-5-2', style: 'OFENSIVO', marking: 'NORMAL' },
+      });
+      const afterLiveTactics = await cHost.waitFor(
+        (s) => s.live?.matches[flaMatch.fixtureId]?.[flaSide].tactics.formation === '3-5-2',
+      );
+      const livePitch = afterLiveTactics.live!.matches[flaMatch.fixtureId]![flaSide].onPitch;
+      const swapA = livePitch[9]!;
+      const swapB = livePitch[10]!;
+      cHost.send({
+        type: 'match:swap_positions',
+        fixtureId: flaMatch.fixtureId,
+        playerAId: swapA,
+        playerBId: swapB,
+      });
+      await cHost.waitFor(
+        (s) => s.live?.matches[flaMatch.fixtureId]?.[flaSide].onPitch[9] === swapB,
+      );
+
       // Friend resumes -> match advances to halftime or end; set INSTANT to finish fast
       cHost.send({ type: 'match:set_speed', speed: 'INSTANT' });
       cFriend.send({ type: 'match:set_speed', speed: 'INSTANT' });

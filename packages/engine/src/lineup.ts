@@ -18,6 +18,14 @@ export interface FormationSlotCounts {
   ATA: number;
 }
 
+export interface FormationSlotDef {
+  index: number;
+  position: Position;
+  roleLabel: string;
+  x: number;
+  y: number;
+}
+
 export const FORMATION_SLOTS: Record<Formation, FormationSlotCounts> = {
   '4-4-2': { GOL: 1, LAT: 2, ZAG: 2, MEI: 4, ATA: 2 },
   '4-3-3': { GOL: 1, LAT: 2, ZAG: 2, MEI: 3, ATA: 3 },
@@ -26,6 +34,156 @@ export const FORMATION_SLOTS: Record<Formation, FormationSlotCounts> = {
   '5-3-2': { GOL: 1, LAT: 2, ZAG: 3, MEI: 3, ATA: 2 },
   '4-2-3-1': { GOL: 1, LAT: 2, ZAG: 2, MEI: 5, ATA: 1 },
 };
+
+export const FORMATION_LAYOUT: Record<Formation, FormationSlotDef[]> = {
+  '4-4-2': [
+    { index: 0, position: 'GOL', roleLabel: 'GOL', x: 50, y: 88 },
+    { index: 1, position: 'LAT', roleLabel: 'LE', x: 14, y: 70 },
+    { index: 2, position: 'ZAG', roleLabel: 'ZAG', x: 38, y: 73 },
+    { index: 3, position: 'ZAG', roleLabel: 'ZAG', x: 62, y: 73 },
+    { index: 4, position: 'LAT', roleLabel: 'LD', x: 86, y: 70 },
+    { index: 5, position: 'MEI', roleLabel: 'ME', x: 15, y: 44 },
+    { index: 6, position: 'MEI', roleLabel: 'VOL', x: 39, y: 49 },
+    { index: 7, position: 'MEI', roleLabel: 'MEI', x: 61, y: 49 },
+    { index: 8, position: 'MEI', roleLabel: 'MD', x: 85, y: 44 },
+    { index: 9, position: 'ATA', roleLabel: 'ATA', x: 36, y: 16 },
+    { index: 10, position: 'ATA', roleLabel: 'ATA', x: 64, y: 16 },
+  ],
+  '4-3-3': [
+    { index: 0, position: 'GOL', roleLabel: 'GOL', x: 50, y: 88 },
+    { index: 1, position: 'LAT', roleLabel: 'LE', x: 14, y: 70 },
+    { index: 2, position: 'ZAG', roleLabel: 'ZAG', x: 38, y: 73 },
+    { index: 3, position: 'ZAG', roleLabel: 'ZAG', x: 62, y: 73 },
+    { index: 4, position: 'LAT', roleLabel: 'LD', x: 86, y: 70 },
+    { index: 5, position: 'MEI', roleLabel: 'MC', x: 24, y: 46 },
+    { index: 6, position: 'MEI', roleLabel: 'VOL', x: 50, y: 51 },
+    { index: 7, position: 'MEI', roleLabel: 'MC', x: 76, y: 46 },
+    { index: 8, position: 'ATA', roleLabel: 'PE', x: 18, y: 20 },
+    { index: 9, position: 'ATA', roleLabel: 'CA', x: 50, y: 14 },
+    { index: 10, position: 'ATA', roleLabel: 'PD', x: 82, y: 20 },
+  ],
+  '3-5-2': [
+    { index: 0, position: 'GOL', roleLabel: 'GOL', x: 50, y: 88 },
+    { index: 1, position: 'ZAG', roleLabel: 'ZAG', x: 23, y: 72 },
+    { index: 2, position: 'ZAG', roleLabel: 'ZAG', x: 50, y: 74 },
+    { index: 3, position: 'ZAG', roleLabel: 'ZAG', x: 77, y: 72 },
+    { index: 4, position: 'MEI', roleLabel: 'AE', x: 13, y: 45 },
+    { index: 5, position: 'MEI', roleLabel: 'VOL', x: 34, y: 53 },
+    { index: 6, position: 'MEI', roleLabel: 'MEI', x: 50, y: 37 },
+    { index: 7, position: 'MEI', roleLabel: 'VOL', x: 66, y: 53 },
+    { index: 8, position: 'MEI', roleLabel: 'AD', x: 87, y: 45 },
+    { index: 9, position: 'ATA', roleLabel: 'ATA', x: 36, y: 16 },
+    { index: 10, position: 'ATA', roleLabel: 'ATA', x: 64, y: 16 },
+  ],
+  '4-5-1': [
+    { index: 0, position: 'GOL', roleLabel: 'GOL', x: 50, y: 88 },
+    { index: 1, position: 'LAT', roleLabel: 'LE', x: 14, y: 71 },
+    { index: 2, position: 'ZAG', roleLabel: 'ZAG', x: 38, y: 73 },
+    { index: 3, position: 'ZAG', roleLabel: 'ZAG', x: 62, y: 73 },
+    { index: 4, position: 'LAT', roleLabel: 'LD', x: 86, y: 71 },
+    { index: 5, position: 'MEI', roleLabel: 'ME', x: 14, y: 43 },
+    { index: 6, position: 'MEI', roleLabel: 'VOL', x: 34, y: 52 },
+    { index: 7, position: 'MEI', roleLabel: 'MEI', x: 50, y: 35 },
+    { index: 8, position: 'MEI', roleLabel: 'VOL', x: 66, y: 52 },
+    { index: 9, position: 'MEI', roleLabel: 'MD', x: 86, y: 43 },
+    { index: 10, position: 'ATA', roleLabel: 'CA', x: 50, y: 14 },
+  ],
+  '5-3-2': [
+    { index: 0, position: 'GOL', roleLabel: 'GOL', x: 50, y: 88 },
+    { index: 1, position: 'LAT', roleLabel: 'LE', x: 12, y: 65 },
+    { index: 2, position: 'ZAG', roleLabel: 'ZAG', x: 31, y: 73 },
+    { index: 3, position: 'ZAG', roleLabel: 'ZAG', x: 50, y: 75 },
+    { index: 4, position: 'ZAG', roleLabel: 'ZAG', x: 69, y: 73 },
+    { index: 5, position: 'LAT', roleLabel: 'LD', x: 88, y: 65 },
+    { index: 6, position: 'MEI', roleLabel: 'MC', x: 25, y: 44 },
+    { index: 7, position: 'MEI', roleLabel: 'VOL', x: 50, y: 50 },
+    { index: 8, position: 'MEI', roleLabel: 'MC', x: 75, y: 44 },
+    { index: 9, position: 'ATA', roleLabel: 'ATA', x: 36, y: 16 },
+    { index: 10, position: 'ATA', roleLabel: 'ATA', x: 64, y: 16 },
+  ],
+  '4-2-3-1': [
+    { index: 0, position: 'GOL', roleLabel: 'GOL', x: 50, y: 88 },
+    { index: 1, position: 'LAT', roleLabel: 'LE', x: 14, y: 72 },
+    { index: 2, position: 'ZAG', roleLabel: 'ZAG', x: 38, y: 74 },
+    { index: 3, position: 'ZAG', roleLabel: 'ZAG', x: 62, y: 74 },
+    { index: 4, position: 'LAT', roleLabel: 'LD', x: 86, y: 72 },
+    { index: 5, position: 'MEI', roleLabel: 'VOL', x: 35, y: 55 },
+    { index: 6, position: 'MEI', roleLabel: 'VOL', x: 65, y: 55 },
+    { index: 7, position: 'MEI', roleLabel: 'ME', x: 17, y: 34 },
+    { index: 8, position: 'MEI', roleLabel: 'MEI', x: 50, y: 34 },
+    { index: 9, position: 'MEI', roleLabel: 'MD', x: 83, y: 34 },
+    { index: 10, position: 'ATA', roleLabel: 'CA', x: 50, y: 14 },
+  ],
+};
+
+export function getPositionCompatibility(
+  playerPos: Position,
+  slotPos: Position,
+): { factor: number; fit: 'NATURAL' | 'ADAPTED' | 'OUT_OF_POS' } {
+  if (playerPos === slotPos) {
+    return { factor: 1.0, fit: 'NATURAL' };
+  }
+  if (playerPos === 'GOL' || slotPos === 'GOL') {
+    return { factor: 0.45, fit: 'OUT_OF_POS' };
+  }
+  const adjacent =
+    (playerPos === 'LAT' && (slotPos === 'ZAG' || slotPos === 'MEI')) ||
+    (playerPos === 'ZAG' && slotPos === 'LAT') ||
+    (playerPos === 'MEI' && (slotPos === 'LAT' || slotPos === 'ATA')) ||
+    (playerPos === 'ATA' && slotPos === 'MEI');
+  if (adjacent) {
+    return { factor: 0.92, fit: 'ADAPTED' };
+  }
+  return { factor: 0.72, fit: 'OUT_OF_POS' };
+}
+
+/**
+ * Arranges a list of player IDs into the exact 11 slots of a given formation,
+ * matching natural positions first, then adjacent positions, then best fallback.
+ */
+export function arrangeLineupForFormation(
+  playerIds: string[],
+  formation: Formation,
+  players: Record<string, Player>,
+): string[] {
+  const layout = FORMATION_LAYOUT[formation];
+  const validIds = playerIds.filter((id) => Boolean(players[id]));
+  if (validIds.length === 0) return [];
+
+  const assigned: Array<string | null> = new Array(layout.length).fill(null);
+  const used = new Set<string>();
+
+  // Pass 1: exact position match (strongest players fill priority slots first)
+  for (let i = 0; i < layout.length; i++) {
+    const slot = layout[i]!;
+    const candidate = validIds
+      .filter((id) => !used.has(id) && players[id]!.position === slot.position)
+      .sort((a, b) => players[b]!.strength - players[a]!.strength)[0];
+    if (candidate) {
+      assigned[i] = candidate;
+      used.add(candidate);
+    }
+  }
+
+  // Pass 2: best compatibility score for remaining players
+  for (let i = 0; i < layout.length; i++) {
+    if (assigned[i] !== null) continue;
+    const slot = layout[i]!;
+    const remaining = validIds.filter((id) => !used.has(id));
+    if (remaining.length === 0) break;
+    remaining.sort((a, b) => {
+      const compA = getPositionCompatibility(players[a]!.position, slot.position).factor;
+      const compB = getPositionCompatibility(players[b]!.position, slot.position).factor;
+      if (compB !== compA) return compB - compA;
+      return players[b]!.strength - players[a]!.strength;
+    });
+    const best = remaining[0]!;
+    assigned[i] = best;
+    used.add(best);
+  }
+
+  return assigned.filter((id): id is string => id !== null);
+}
 
 export function isPlayerAvailable(player: Player): boolean {
   return player.suspendedMatches === 0 && player.injuredMatches === 0;
@@ -89,6 +247,10 @@ function pickLineupFromPool(
     }
   }
 
+  const byId: Record<string, Player> = {};
+  for (const p of squad) byId[p.id] = p;
+  const arrangedLineup = arrangeLineupForFormation(lineup, tactics.formation, byId);
+
   const benchCandidates = squad
     .filter((p) => !selected.has(p.id))
     .sort((a, b) => {
@@ -98,7 +260,7 @@ function pickLineupFromPool(
     });
 
   return {
-    lineup,
+    lineup: arrangedLineup,
     bench: benchCandidates.slice(0, 7).map((p) => p.id),
   };
 }

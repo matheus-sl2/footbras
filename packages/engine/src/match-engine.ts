@@ -8,7 +8,11 @@ import type {
   Player,
   Position,
 } from '@footbras/shared';
-import { FORMATION_SLOTS } from './lineup.js';
+import {
+  arrangeLineupForFormation,
+  FORMATION_LAYOUT,
+  getPositionCompatibility,
+} from './lineup.js';
 import type { Rng } from './rng.js';
 
 export interface TeamLike {
@@ -32,14 +36,6 @@ export interface SectorStrengths {
   overall: number;
 }
 
-function getPreferredPositionBonus(
-  player: Player,
-  slotWeights: Record<Position, number>,
-): number {
-  if (slotWeights[player.position] > 0) return 1.0;
-  return 0.84;
-}
-
 function effectivePlayerPower(player: Player): number {
   const energyFactor = 0.65 + 0.35 * (Math.max(15, player.energy) / 100);
   const moraleFactor = 0.92 + 0.16 * (player.morale / 100);
@@ -52,11 +48,13 @@ export function calculateTeamSectorStrengths(
   players: Record<string, Player>,
   isHome: boolean,
 ): SectorStrengths {
-  const onPitchPlayers = team.onPitch
-    .map((id) => players[id])
-    .filter((p): p is Player => Boolean(p));
-
-  const slots = FORMATION_SLOTS[team.tactics.formation];
+  const layout = FORMATION_LAYOUT[team.tactics.formation];
+  const onPitchEntries = team.onPitch
+    .map((id, idx) => ({
+      player: players[id],
+      slotPos: layout[idx]?.position ?? players[id]?.position ?? 'MEI',
+    }))
+    .filter((e): e is { player: Player; slotPos: Position } => Boolean(e.player));
 
   let golSum = 0;
   let golCount = 0;
@@ -67,22 +65,23 @@ export function calculateTeamSectorStrengths(
   let atkSum = 0;
   let atkCount = 0;
 
-  for (const p of onPitchPlayers) {
-    const base = effectivePlayerPower(p) * getPreferredPositionBonus(p, slots);
-    if (p.position === 'GOL') {
+  for (const { player: p, slotPos } of onPitchEntries) {
+    const compat = getPositionCompatibility(p.position, slotPos).factor;
+    const base = effectivePlayerPower(p) * compat;
+    if (slotPos === 'GOL') {
       const traitBoost = p.traits.includes('DEFESA') ? 1.08 : 1.0;
       golSum += base * traitBoost;
       golCount++;
-    } else if (p.position === 'ZAG' || p.position === 'LAT') {
+    } else if (slotPos === 'ZAG' || slotPos === 'LAT') {
       const traitBoost = p.traits.includes('DESARME') ? 1.06 : 1.0;
       defSum += base * traitBoost;
       defCount++;
-    } else if (p.position === 'MEI') {
+    } else if (slotPos === 'MEI') {
       const traitBoost =
         p.traits.includes('ARMACAO') || p.traits.includes('PASSE') ? 1.06 : 1.0;
       midSum += base * traitBoost;
       midCount++;
-    } else if (p.position === 'ATA') {
+    } else if (slotPos === 'ATA') {
       const traitBoost =
         p.traits.includes('FINALIZACAO') || p.traits.includes('VELOCIDADE')
           ? 1.07
@@ -97,7 +96,7 @@ export function calculateTeamSectorStrengths(
   let mid = midCount > 0 ? midSum / midCount : 45;
   let atk = atkCount > 0 ? atkSum / atkCount : 45;
 
-  const missingPlayers = Math.max(0, 11 - onPitchPlayers.length);
+  const missingPlayers = Math.max(0, 11 - onPitchEntries.length);
   if (missingPlayers > 0) {
     const penalty = Math.max(0.55, 1 - missingPlayers * 0.12);
     def *= penalty;
@@ -364,12 +363,67 @@ export function applyLiveTactics(
   match: MatchLiveState,
   side: 'home' | 'away',
   tactics: ClubTactics,
+  clubName?: string,
+  players?: Record<string, Player>,
 ): { ok: true } | { ok: false; reason: string } {
   if (match.finished || match.minute >= 90) {
     return { ok: false, reason: 'Partida já encerrada.' };
   }
   const team = side === 'home' ? match.home : match.away;
+  const prev = team.tactics;
+  const formationChanged = prev.formation !== tactics.formation;
+  const anyChanged =
+    formationChanged ||
+    prev.style !== tactics.style ||
+    prev.marking !== tactics.marking;
+
   team.tactics = { ...tactics };
+
+  if (formationChanged && players) {
+    team.onPitch = arrangeLineupForFormation(
+      team.onPitch,
+      tactics.formation,
+      players,
+    );
+  }
+
+  if (anyChanged && clubName) {
+    const styleLabel =
+      tactics.style === 'OFENSIVO'
+        ? 'Ofensivo'
+        : tactics.style === 'DEFENSIVO'
+          ? 'Defensivo'
+          : 'Equilibrado';
+    match.events.push({
+      minute: match.minute,
+      type: 'SUBSTITUTION',
+      side,
+      clubId: team.clubId,
+      text: `📋 (${clubName}) Ajuste tático: ${tactics.formation} • ${styleLabel}.`,
+    });
+  }
+
+  return { ok: true };
+}
+
+export function applyLiveSwapPositions(
+  match: MatchLiveState,
+  side: 'home' | 'away',
+  playerAId: string,
+  playerBId: string,
+): { ok: true } | { ok: false; reason: string } {
+  if (match.finished || match.minute >= 90) {
+    return { ok: false, reason: 'Partida já encerrada.' };
+  }
+  if (playerAId === playerBId) return { ok: true };
+  const team = side === 'home' ? match.home : match.away;
+  const idxA = team.onPitch.indexOf(playerAId);
+  const idxB = team.onPitch.indexOf(playerBId);
+  if (idxA === -1 || idxB === -1) {
+    return { ok: false, reason: 'Ambos os jogadores precisam estar em campo.' };
+  }
+  team.onPitch[idxA] = playerBId;
+  team.onPitch[idxB] = playerAId;
   return { ok: true };
 }
 

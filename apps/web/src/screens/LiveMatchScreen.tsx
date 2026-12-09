@@ -7,21 +7,18 @@ import {
   ShieldAlert,
   Trophy,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { computeDivisionStandings } from '@footbras/engine';
 import type {
   ClientMessage,
   ClientRoomState,
   ClubTactics,
-  Formation,
-  MarkingStyle,
   MatchLiveState,
   MatchSpeed,
-  TacticalStyle,
   WorldState,
 } from '@footbras/shared';
 import { ClubBadge } from '../components/ClubBadge';
-import { POSITION_BADGE_CLASSES } from '../lib/format';
+import { FifaSquadBoard } from '../components/FifaSquadBoard';
 
 interface LiveMatchScreenProps {
   room: ClientRoomState;
@@ -37,7 +34,7 @@ const SPEEDS: Array<{ value: MatchSpeed; label: string }> = [
 
 export function LiveMatchScreen({ room, onSend }: LiveMatchScreenProps) {
   const [showSubPanel, setShowSubPanel] = useState(false);
-  const [subOutId, setSubOutId] = useState<string | null>(null);
+  const [selectedLiveId, setSelectedLiveId] = useState<string | null>(null);
 
   const viewer = room.managers[room.viewerManagerId];
   const myClubId = viewer?.clubId ?? null;
@@ -64,6 +61,47 @@ export function LiveMatchScreen({ room, onSend }: LiveMatchScreenProps) {
       : undefined;
     return ntMatch ?? matchesList[0];
   }, [matchesList, myClubId, myNtId]);
+
+  const activeControlledId = myMatch
+    ? myMatch.isNationalMatch
+      ? myNtId
+      : myClubId
+    : null;
+  const mySide =
+    myMatch && activeControlledId && myMatch.home.clubId === activeControlledId
+      ? 'home'
+      : myMatch && activeControlledId && myMatch.away.clubId === activeControlledId
+        ? 'away'
+        : null;
+  const myTeamLive =
+    myMatch && mySide === 'home'
+      ? myMatch.home
+      : myMatch && mySide === 'away'
+        ? myMatch.away
+        : null;
+
+  // Optimistic local tactics so clicks respond immediately even during fast ticks
+  const [localLiveTactics, setLocalLiveTactics] = useState<ClubTactics>(
+    myTeamLive?.tactics ?? { formation: '4-4-2', style: 'EQUILIBRADO', marking: 'NORMAL' },
+  );
+
+  useEffect(() => {
+    if (myTeamLive?.tactics) {
+      setLocalLiveTactics(myTeamLive.tactics);
+    }
+  }, [
+    myMatch?.fixtureId,
+    myTeamLive?.tactics.formation,
+    myTeamLive?.tactics.style,
+    myTeamLive?.tactics.marking,
+  ]);
+
+  // Automatically open the FIFA tactical board at halftime
+  useEffect(() => {
+    if (live?.halftimePaused && myTeamLive) {
+      setShowSubPanel(true);
+    }
+  }, [live?.halftimePaused, Boolean(myTeamLive)]);
 
   const friendMatches = useMemo(() => {
     const humanClubs = new Set(
@@ -110,14 +148,9 @@ export function LiveMatchScreen({ room, onSend }: LiveMatchScreenProps) {
 
   const homeClub = getTeamEntity(myMatch.home.clubId, myMatch.isNationalMatch)!;
   const awayClub = getTeamEntity(myMatch.away.clubId, myMatch.isNationalMatch)!;
-  const activeControlledId = myMatch.isNationalMatch ? myNtId : myClubId;
-  const mySide =
-    activeControlledId && myMatch.home.clubId === activeControlledId
-      ? 'home'
-      : activeControlledId && myMatch.away.clubId === activeControlledId
-        ? 'away'
-        : null;
-  const myTeamLive = mySide === 'home' ? myMatch.home : mySide === 'away' ? myMatch.away : null;
+  const myControlledEntity = activeControlledId
+    ? getTeamEntity(activeControlledId, myMatch.isNationalMatch)
+    : undefined;
 
   const isPausedByMe = Boolean(viewer && live.pausedBy.includes(viewer.id));
   const pausedNames = live.pausedBy
@@ -131,7 +164,7 @@ export function LiveMatchScreen({ room, onSend }: LiveMatchScreenProps) {
   const handleTogglePause = () => {
     if (isPausedByMe) {
       setShowSubPanel(false);
-      setSubOutId(null);
+      setSelectedLiveId(null);
       onSend({ type: 'match:resume' });
     } else {
       setShowSubPanel(true);
@@ -139,24 +172,69 @@ export function LiveMatchScreen({ room, onSend }: LiveMatchScreenProps) {
     }
   };
 
-  const handleSubIn = (inPlayerId: string) => {
-    if (!subOutId || !myMatch) return;
-    onSend({
-      type: 'match:substitute',
-      fixtureId: myMatch.fixtureId,
-      outPlayerId: subOutId,
-      inPlayerId,
-    });
-    setSubOutId(null);
-  };
-
   const handleTacticsChange = (partial: Partial<ClubTactics>) => {
     if (!myTeamLive || !myMatch) return;
+    const next: ClubTactics = { ...localLiveTactics, ...partial };
+    setLocalLiveTactics(next);
+    setSelectedLiveId(null);
     onSend({
       type: 'match:change_tactics',
       fixtureId: myMatch.fixtureId,
-      tactics: { ...myTeamLive.tactics, ...partial },
+      tactics: next,
     });
+  };
+
+  // Unified live interaction:
+  // - OnPitch <-> OnPitch: swap positions on the pitch (free, 0 subs used)
+  // - OnPitch <-> Bench (either order): substitute directly into that pitch slot
+  const handleLiveSwapOrSub = (idA: string, idB: string) => {
+    if (!myTeamLive || !myMatch || idA === idB) {
+      setSelectedLiveId(null);
+      return;
+    }
+    const aOnPitch = myTeamLive.onPitch.includes(idA);
+    const bOnPitch = myTeamLive.onPitch.includes(idB);
+    const aOnBench = myTeamLive.bench.includes(idA);
+    const bOnBench = myTeamLive.bench.includes(idB);
+
+    if (aOnPitch && bOnPitch) {
+      onSend({
+        type: 'match:swap_positions',
+        fixtureId: myMatch.fixtureId,
+        playerAId: idA,
+        playerBId: idB,
+      });
+      setSelectedLiveId(null);
+      return;
+    }
+
+    if (aOnPitch && bOnBench) {
+      if (myTeamLive.substitutionsMade < 5) {
+        onSend({
+          type: 'match:substitute',
+          fixtureId: myMatch.fixtureId,
+          outPlayerId: idA,
+          inPlayerId: idB,
+        });
+      }
+      setSelectedLiveId(null);
+      return;
+    }
+
+    if (aOnBench && bOnPitch) {
+      if (myTeamLive.substitutionsMade < 5) {
+        onSend({
+          type: 'match:substitute',
+          fixtureId: myMatch.fixtureId,
+          outPlayerId: idB,
+          inPlayerId: idA,
+        });
+      }
+      setSelectedLiveId(null);
+      return;
+    }
+
+    setSelectedLiveId(idB);
   };
 
   return (
@@ -186,14 +264,18 @@ export function LiveMatchScreen({ room, onSend }: LiveMatchScreenProps) {
                 )}
               </button>
 
-              {myTeamLive && !isPausedByMe && (
+              {myTeamLive && (
                 <button
                   type="button"
                   onClick={() => setShowSubPanel((v) => !v)}
-                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-bold text-slate-200 hover:bg-slate-700 cursor-pointer"
+                  className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold transition cursor-pointer ${
+                    showSubPanel
+                      ? 'border-lime-300 bg-lime-300/15 text-lime-200'
+                      : 'border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700'
+                  }`}
                 >
                   <RefreshCw className="h-3.5 w-3.5" />
-                  Substituições ({myTeamLive.substitutionsMade}/5)
+                  {showSubPanel ? 'Ocultar Campo' : 'Campo & Substituições'} ({myTeamLive.substitutionsMade}/5)
                 </button>
               )}
 
@@ -275,7 +357,7 @@ export function LiveMatchScreen({ room, onSend }: LiveMatchScreenProps) {
         <div className="rounded-2xl border border-amber-400/50 bg-amber-950/40 p-4 flex flex-wrap items-center justify-between gap-4">
           <div>
             <p className="text-sm font-black text-amber-300">
-              INTERVALO (45&apos;) — Hora de ajustar o time ou fazer substituições!
+              INTERVALO (45&apos;) — Hora de ajustar o esquema no campo ou fazer substituições!
             </p>
             <p className="text-xs text-slate-300">
               O 2º tempo começará assim que todos os técnicos clicarem em Continuar.
@@ -292,6 +374,28 @@ export function LiveMatchScreen({ room, onSend }: LiveMatchScreenProps) {
         </div>
       )}
 
+      {/* Full-width FIFA Tactical Board during live match (when open) */}
+      {showSubPanel && myTeamLive && room.phase === 'MATCHDAY_LIVE' && (
+        <FifaSquadBoard
+          mode="LIVE"
+          tactics={localLiveTactics}
+          lineupIds={myTeamLive.onPitch}
+          benchIds={myTeamLive.bench}
+          players={room.world.players}
+          clubsMap={room.world.clubs}
+          primaryColor={myControlledEntity?.primaryColor ?? '#10B981'}
+          secondaryColor={myControlledEntity?.secondaryColor ?? '#FFFFFF'}
+          selectedPlayerId={selectedLiveId}
+          yellowCardedIds={myTeamLive.yellowCarded}
+          sentOffCount={myTeamLive.sentOff.length}
+          substitutionsMade={myTeamLive.substitutionsMade}
+          maxSubstitutions={5}
+          onSelectPlayer={setSelectedLiveId}
+          onSwapOrSub={handleLiveSwapOrSub}
+          onUpdateTactics={handleTacticsChange}
+        />
+      )}
+
       {/* End of season summary */}
       {room.phase === 'POST_MATCH' && room.world.seasonEnded && (
         <div className="rounded-2xl border border-amber-400/40 bg-gradient-to-r from-amber-950/50 to-emerald-950/40 p-5 space-y-2">
@@ -300,13 +404,13 @@ export function LiveMatchScreen({ room, onSend }: LiveMatchScreenProps) {
             Fim da Temporada {room.world.seasonYear}!
           </h2>
           <p className="text-xs text-slate-200">
-            Todas as rodadas e a Copa do Brasil foram concluídas. Confira as tabelas e avance para a próxima temporada com acesso, rebaixamento e revelações da base!
+            Todas as rodadas e copas foram concluídas. Confira as tabelas e avance para a próxima temporada com acesso, rebaixamento e revelações da base!
           </p>
         </div>
       )}
 
       <div className="grid gap-6 lg:grid-cols-3">
-        {/* Main Match Scoreboard + Narration + Live Sub Panel */}
+        {/* Main Match Scoreboard + Narration */}
         <div className="lg:col-span-2 space-y-4">
           <section className="rounded-2xl border border-slate-800 bg-slate-900/80 p-5 space-y-4">
             <div className="flex items-center justify-between text-xs text-slate-400">
@@ -396,129 +500,9 @@ export function LiveMatchScreen({ room, onSend }: LiveMatchScreenProps) {
               )}
             </div>
           </section>
-
-          {/* Live Substitution & Tactics Panel */}
-          {showSubPanel && myTeamLive && room.phase === 'MATCHDAY_LIVE' && (
-            <section className="rounded-2xl border border-emerald-500/40 bg-slate-900 p-4 space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-sm font-black text-emerald-300">
-                  Mexer no Time Ao Vivo (Substituições: {myTeamLive.substitutionsMade}/5)
-                </h3>
-                <div className="flex flex-wrap gap-2">
-                  <select
-                    aria-label="Formação ao vivo"
-                    value={myTeamLive.tactics.formation}
-                    onChange={(e) =>
-                      handleTacticsChange({ formation: e.target.value as Formation })
-                    }
-                    className="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1 text-xs font-bold text-white"
-                  >
-                    {(['4-4-2', '4-3-3', '3-5-2', '4-5-1', '5-3-2', '4-2-3-1'] as Formation[]).map(
-                      (f) => (
-                        <option key={f} value={f}>
-                          {f}
-                        </option>
-                      ),
-                    )}
-                  </select>
-                  <select
-                    aria-label="Postura ao vivo"
-                    value={myTeamLive.tactics.style}
-                    onChange={(e) =>
-                      handleTacticsChange({ style: e.target.value as TacticalStyle })
-                    }
-                    className="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1 text-xs font-bold text-white"
-                  >
-                    <option value="DEFENSIVO">Defensivo</option>
-                    <option value="EQUILIBRADO">Equilibrado</option>
-                    <option value="OFENSIVO">Ofensivo</option>
-                  </select>
-                  <select
-                    aria-label="Marcação ao vivo"
-                    value={myTeamLive.tactics.marking}
-                    onChange={(e) =>
-                      handleTacticsChange({ marking: e.target.value as MarkingStyle })
-                    }
-                    className="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1 text-xs font-bold text-white"
-                  >
-                    <option value="LEVE">Leve</option>
-                    <option value="NORMAL">Normal</option>
-                    <option value="PESADA">Pesada</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div className="space-y-1.5">
-                  <p className="text-xs font-bold text-slate-300">
-                    1. Escolha quem SAI de campo:
-                  </p>
-                  {myTeamLive.onPitch.map((id) => {
-                    const p = room.world.players[id];
-                    if (!p) return null;
-                    return (
-                      <button
-                        key={id}
-                        type="button"
-                        onClick={() => setSubOutId(id)}
-                        className={`w-full flex items-center justify-between rounded-lg border px-2.5 py-1.5 text-xs cursor-pointer ${
-                          subOutId === id
-                            ? 'border-rose-400 bg-rose-500/20 text-white'
-                            : 'border-slate-800 bg-slate-950/60 text-slate-200 hover:border-slate-600'
-                        }`}
-                      >
-                        <span>
-                          <span className={`mr-1.5 rounded border px-1 text-[10px] font-bold ${POSITION_BADGE_CLASSES[p.position]}`}>
-                            {p.position}
-                          </span>
-                          {p.name} ({p.strength})
-                        </span>
-                        <span className="font-mono text-[11px] text-slate-400">
-                          {Math.round(p.energy)}%
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-
-                <div className="space-y-1.5">
-                  <p className="text-xs font-bold text-slate-300">
-                    2. Escolha quem ENTRA do banco:
-                  </p>
-                  {myTeamLive.bench.length === 0 ? (
-                    <p className="text-xs text-slate-500">Sem reservas disponíveis.</p>
-                  ) : (
-                    myTeamLive.bench.map((id) => {
-                      const p = room.world.players[id];
-                      if (!p) return null;
-                      return (
-                        <button
-                          key={id}
-                          type="button"
-                          disabled={!subOutId || myTeamLive.substitutionsMade >= 5}
-                          onClick={() => handleSubIn(id)}
-                          className="w-full flex items-center justify-between rounded-lg border border-slate-800 bg-slate-950/60 px-2.5 py-1.5 text-xs text-slate-200 hover:border-emerald-400 disabled:opacity-40 cursor-pointer"
-                        >
-                          <span>
-                            <span className={`mr-1.5 rounded border px-1 text-[10px] font-bold ${POSITION_BADGE_CLASSES[p.position]}`}>
-                              {p.position}
-                            </span>
-                            {p.name} ({p.strength})
-                          </span>
-                          <span className="font-mono text-[11px] text-emerald-300">
-                            {Math.round(p.energy)}%
-                          </span>
-                        </button>
-                      );
-                    })
-                  )}
-                </div>
-              </div>
-            </section>
-          )}
         </div>
 
-        {/* Sidebar: Friend Matches + Live Standings + Other Results */}
+        {/* Sidebar: Friend Matches + Live Standings */}
         <aside className="space-y-4">
           {friendMatches.length > 0 && (
             <section className="rounded-2xl border border-slate-800 bg-slate-900/80 p-4 space-y-2.5">

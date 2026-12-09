@@ -64,6 +64,12 @@ export type ClientMessage =
       fixtureId: string;
       tactics: ClubTactics;
     }
+  | {
+      type: 'match:swap_positions';
+      fixtureId: string;
+      playerAId: string;
+      playerBId: string;
+    }
   | { type: 'round:continue_after_match' }
   | { type: 'season:advance' };
 
