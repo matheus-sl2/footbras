@@ -72,7 +72,7 @@ export async function createFootbrasServer(options: CreateServerOptions = {}) {
   const pack = options.defaultPack ?? loadDefaultPack();
   const roomManager = new RoomManager(repo, pack);
 
-  const app = Fastify({ logger: false });
+  const app = Fastify({ logger: false, bodyLimit: 8 * 1024 * 1024 });
   await app.register(cors, { origin: true });
   await app.register(websocket, {
     options: { maxPayload: 10 * 1024 * 1024 },
@@ -81,6 +81,23 @@ export async function createFootbrasServer(options: CreateServerOptions = {}) {
   app.get('/health', async () => ({ ok: true, service: 'footbras-server' }));
 
   app.get('/api/packs/default', async () => pack);
+
+  app.post('/api/packs/validate', async (request, reply) => {
+    const check = validateClubPack(request.body);
+    if (!check.valid || !check.pack) {
+      return reply.code(400).send({ valid: false, errors: check.errors });
+    }
+    return {
+      valid: true,
+      errors: [],
+      summary: {
+        name: check.pack.name,
+        version: check.pack.version,
+        brazilClubs: check.pack.clubs.length,
+        foreignClubs: check.pack.foreignClubs?.length ?? 0,
+      },
+    };
+  });
 
   app.get<{ Params: { code: string } }>(
     '/api/rooms/:code',
@@ -99,6 +116,7 @@ export async function createFootbrasServer(options: CreateServerOptions = {}) {
       hostName: string;
       hostPin: string;
       seed?: number;
+      customPack?: ClubPackData;
     };
   }>('/api/rooms', async (request, reply) => {
     try {

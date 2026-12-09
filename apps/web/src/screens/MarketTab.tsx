@@ -1,8 +1,9 @@
-import { Check, Search, Tag, X } from 'lucide-react';
+import { Check, Handshake, RotateCcw, Search, Tag, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type {
   ClientMessage,
   ClientRoomState,
+  OfferType,
   Player,
   Position,
 } from '@footbras/shared';
@@ -31,8 +32,11 @@ export function MarketTab({ room, onSend }: MarketTabProps) {
   }, [room.world.clubs]);
 
   const [modalPlayer, setModalPlayer] = useState<Player | null>(null);
+  const [offerType, setOfferType] = useState<OfferType>('BUY');
   const [offerAmount, setOfferAmount] = useState<number>(0);
   const [offerSalary, setOfferSalary] = useState<number>(0);
+  const [loanRounds, setLoanRounds] = useState<number>(20);
+  const [wageSharePct, setWageSharePct] = useState<number>(100);
   const dialogRef = useRef<HTMLDialogElement | null>(null);
 
   const viewer = room.managers[room.viewerManagerId];
@@ -123,6 +127,18 @@ export function MarketTab({ room, onSend }: MarketTabProps) {
       .sort((a, b) => b.strength - a.strength);
   }, [myClub, room.world.players]);
 
+  const loanedInPlayers = useMemo(
+    () => mySquad.filter((p) => Boolean(p.loan)),
+    [mySquad],
+  );
+
+  const loanedOutPlayers = useMemo(() => {
+    if (!myClub) return [];
+    return Object.values(room.world.players)
+      .filter((p) => p.loan?.parentClubId === myClub.id)
+      .sort((a, b) => b.strength - a.strength);
+  }, [myClub, room.world.players]);
+
   if (!myClub) {
     return (
       <div className="rounded-2xl border border-amber-500/40 bg-amber-950/20 p-6 text-center text-sm text-amber-200">
@@ -133,26 +149,64 @@ export function MarketTab({ room, onSend }: MarketTabProps) {
 
   const availableCash = Math.max(0, myClub.cash - myClub.reservedFunds);
 
-  const openOfferModal = (player: Player) => {
-    const suggestedFee =
-      player.clubId === null
-        ? 0
-        : player.listedForSale
-          ? player.marketValue
-          : Math.round(player.marketValue * 1.18);
+  const openOfferModal = (player: Player, initialMode: OfferType = 'BUY') => {
+    const mode: OfferType = player.clubId === null ? 'BUY' : initialMode;
     setModalPlayer(player);
-    setOfferAmount(suggestedFee);
-    setOfferSalary(Math.round(player.salary * 1.1));
+    setOfferType(mode);
+    if (mode === 'LOAN') {
+      const suggestedLoanFee = Math.max(
+        50_000,
+        Math.round((player.marketValue * (player.listedForSale ? 0.1 : 0.16)) / 10_000) * 10_000,
+      );
+      setOfferAmount(suggestedLoanFee);
+      setOfferSalary(player.salary);
+      setLoanRounds(20);
+      setWageSharePct(player.listedForSale ? 75 : 100);
+    } else {
+      const suggestedFee =
+        player.clubId === null
+          ? 0
+          : player.listedForSale
+            ? player.marketValue
+            : Math.round(player.marketValue * 1.18);
+      setOfferAmount(suggestedFee);
+      setOfferSalary(Math.round(player.salary * 1.1));
+    }
+  };
+
+  const switchOfferMode = (nextMode: OfferType) => {
+    if (!modalPlayer || modalPlayer.clubId === null) return;
+    setOfferType(nextMode);
+    if (nextMode === 'LOAN') {
+      const suggestedLoanFee = Math.max(
+        50_000,
+        Math.round((modalPlayer.marketValue * (modalPlayer.listedForSale ? 0.1 : 0.16)) / 10_000) * 10_000,
+      );
+      setOfferAmount(suggestedLoanFee);
+      setLoanRounds(20);
+      setWageSharePct(modalPlayer.listedForSale ? 75 : 100);
+    } else {
+      setOfferAmount(
+        modalPlayer.listedForSale
+          ? modalPlayer.marketValue
+          : Math.round(modalPlayer.marketValue * 1.18),
+      );
+      setOfferSalary(Math.round(modalPlayer.salary * 1.1));
+    }
   };
 
   const submitOffer = (e: React.FormEvent) => {
     e.preventDefault();
     if (!modalPlayer) return;
+    const isLoan = modalPlayer.clubId !== null && offerType === 'LOAN';
     onSend({
       type: 'transfer:make_offer',
       playerId: modalPlayer.id,
       amount: modalPlayer.clubId === null ? 0 : offerAmount,
-      offeredSalary: offerSalary,
+      offeredSalary: isLoan ? modalPlayer.salary : offerSalary,
+      offerType: isLoan ? 'LOAN' : 'BUY',
+      loanRounds: isLoan ? loanRounds : undefined,
+      wageSharePct: isLoan ? wageSharePct : undefined,
     });
     setModalPlayer(null);
   };
@@ -191,9 +245,23 @@ export function MarketTab({ room, onSend }: MarketTabProps) {
                     className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/30 bg-amber-950/20 px-3 py-2.5"
                   >
                     <div className="text-xs">
+                      <span
+                        className={`mr-1.5 rounded px-1.5 py-0.5 text-[10px] font-black ${
+                          (offer.offerType ?? 'BUY') === 'LOAN'
+                            ? 'bg-indigo-500/30 text-indigo-200'
+                            : 'bg-emerald-500/20 text-emerald-300'
+                        }`}
+                      >
+                        {(offer.offerType ?? 'BUY') === 'LOAN' ? 'EMPRÉSTIMO' : 'COMPRA'}
+                      </span>
                       <span className="font-extrabold text-white">{buyer.name}</span> quer{' '}
                       <span className="font-extrabold text-amber-300">{p.name}</span> (Força {p.strength}) por{' '}
                       <strong className="text-emerald-300">{formatCurrency(offer.amount)}</strong>
+                      {(offer.offerType ?? 'BUY') === 'LOAN' && (
+                        <span className="text-indigo-200">
+                          {' '}• {offer.loanRounds ?? 20} rodadas • {offer.wageSharePct ?? 100}% salário
+                        </span>
+                      )}
                     </div>
                     <div className="flex gap-2">
                       <button
@@ -242,11 +310,22 @@ export function MarketTab({ room, onSend }: MarketTabProps) {
                     className="flex items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-950/60 px-3 py-2 text-xs"
                   >
                     <div>
-                      <p className="font-bold text-white">
+                      <p className="font-bold text-white flex items-center gap-1.5">
+                        <span
+                          className={`rounded px-1.5 py-0.5 text-[10px] font-black ${
+                            (o.offerType ?? 'BUY') === 'LOAN'
+                              ? 'bg-indigo-500/30 text-indigo-200'
+                              : 'bg-emerald-500/20 text-emerald-300'
+                          }`}
+                        >
+                          {(o.offerType ?? 'BUY') === 'LOAN' ? 'EMP' : 'COMPRA'}
+                        </span>
                         {p?.name} <span className="text-slate-400">({seller?.shortName ?? 'Livre'})</span>
                       </p>
                       <p className="text-slate-400 tabular-nums">
-                        Taxa {formatCurrency(o.amount)} • Salário {formatCurrency(o.offeredSalary)}
+                        {(o.offerType ?? 'BUY') === 'LOAN'
+                          ? `Taxa ${formatCurrency(o.amount)} • ${o.loanRounds ?? 20} rodadas • ${o.wageSharePct ?? 100}% salário`
+                          : `Taxa ${formatCurrency(o.amount)} • Salário ${formatCurrency(o.offeredSalary)}`}
                       </p>
                     </div>
                     <button
@@ -384,8 +463,13 @@ export function MarketTab({ room, onSend }: MarketTabProps) {
                       </span>
                     </td>
                     <td className="py-2 px-3">
-                      <div className="font-bold text-sm text-white flex items-center gap-1.5">
+                      <div className="font-bold text-sm text-white flex items-center gap-1.5 flex-wrap">
                         {p.name}
+                        {p.loan && (
+                          <span className="rounded bg-indigo-500/20 px-1.5 py-0.5 text-[10px] font-bold text-indigo-200">
+                            Emprestado ({room.world.clubs[p.loan.parentClubId]?.shortName ?? '?'})
+                          </span>
+                        )}
                         {p.listedForSale && (
                           <span className="rounded bg-emerald-500/20 px-1.5 py-0.5 text-[10px] font-bold text-emerald-300">
                             À venda
@@ -427,13 +511,28 @@ export function MarketTab({ room, onSend }: MarketTabProps) {
                       {p.clubId === null ? 'Passe livre' : formatCurrency(p.marketValue)}
                     </td>
                     <td className="py-2 px-3 text-right">
-                      <button
-                        type="button"
-                        onClick={() => openOfferModal(p)}
-                        className="min-h-[36px] rounded-lg bg-emerald-500 px-3 py-1 text-xs font-black text-slate-950 hover:bg-emerald-400 cursor-pointer"
-                      >
-                        Propor
-                      </button>
+                      {p.loan ? (
+                        <span className="text-[11px] font-bold text-slate-500">Emprestado</span>
+                      ) : (
+                        <div className="inline-flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => openOfferModal(p, 'BUY')}
+                            className="min-h-[34px] rounded-lg bg-emerald-500 px-2.5 py-1 text-xs font-black text-slate-950 hover:bg-emerald-400 cursor-pointer"
+                          >
+                            Comprar
+                          </button>
+                          {p.clubId !== null && (
+                            <button
+                              type="button"
+                              onClick={() => openOfferModal(p, 'LOAN')}
+                              className="min-h-[34px] rounded-lg border border-indigo-400/50 bg-indigo-500/20 px-2.5 py-1 text-xs font-bold text-indigo-200 hover:bg-indigo-500/30 cursor-pointer"
+                            >
+                              Empréstimo
+                            </button>
+                          )}
+                        </div>
+                      )}
                     </td>
                   </tr>
                 );
@@ -443,6 +542,74 @@ export function MarketTab({ room, onSend }: MarketTabProps) {
         </div>
       </section>
 
+      {/* Active Loans (In & Out) */}
+      {(loanedInPlayers.length > 0 || loanedOutPlayers.length > 0) && (
+        <section className="grid gap-4 md:grid-cols-2">
+          <div className="rounded-2xl border border-indigo-500/30 bg-indigo-950/20 p-4 space-y-2.5">
+            <h3 className="flex items-center gap-2 text-xs font-black uppercase tracking-wider text-indigo-200">
+              <Handshake className="h-4 w-4 text-indigo-400" />
+              Emprestados no Seu Elenco ({loanedInPlayers.length})
+            </h3>
+            {loanedInPlayers.length === 0 ? (
+              <p className="text-xs text-slate-400">Nenhum jogador emprestado no seu clube.</p>
+            ) : (
+              loanedInPlayers.map((p) => {
+                const parent = p.loan ? room.world.clubs[p.loan.parentClubId] : undefined;
+                return (
+                  <div
+                    key={p.id}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-950/70 px-3 py-2 text-xs"
+                  >
+                    <div>
+                      <p className="font-bold text-white">
+                        {p.position} • {p.name} (Força {p.strength})
+                      </p>
+                      <p className="text-[11px] text-slate-400">
+                        Origem: {parent?.name ?? 'N/D'} • Volta em {p.loan?.returnSeasonYear} R{p.loan?.returnRound} • Você paga {p.loan?.wageSharePct}% do salário
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => onSend({ type: 'transfer:return_loan', playerId: p.id })}
+                      className="inline-flex items-center gap-1 rounded-lg border border-rose-500/40 bg-rose-500/15 px-2.5 py-1.5 text-[11px] font-bold text-rose-200 hover:bg-rose-500/25 cursor-pointer"
+                    >
+                      <RotateCcw className="h-3 w-3" /> Devolver
+                    </button>
+                  </div>
+                );
+              })
+            )}
+          </div>
+
+          <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4 space-y-2.5">
+            <h3 className="flex items-center gap-2 text-xs font-black uppercase tracking-wider text-slate-300">
+              <Handshake className="h-4 w-4 text-emerald-400" />
+              Jogadores Seus Emprestados Fora ({loanedOutPlayers.length})
+            </h3>
+            {loanedOutPlayers.length === 0 ? (
+              <p className="text-xs text-slate-400">Nenhum atleta seu emprestado a outros clubes.</p>
+            ) : (
+              loanedOutPlayers.map((p) => {
+                const currentClub = p.clubId ? room.world.clubs[p.clubId] : undefined;
+                return (
+                  <div
+                    key={p.id}
+                    className="rounded-xl border border-slate-800 bg-slate-950/60 px-3 py-2 text-xs"
+                  >
+                    <p className="font-bold text-white">
+                      {p.position} • {p.name} (Força {p.strength}) → {currentClub?.name ?? 'N/D'}
+                    </p>
+                    <p className="text-[11px] text-slate-400">
+                      Retorna em {p.loan?.returnSeasonYear} R{p.loan?.returnRound} • Destino paga {p.loan?.wageSharePct}% do salário
+                    </p>
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </section>
+      )}
+
       {/* List own players for sale */}
       <section className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4 space-y-3">
         <h3 className="flex items-center gap-2 text-sm font-extrabold text-white">
@@ -450,26 +617,28 @@ export function MarketTab({ room, onSend }: MarketTabProps) {
           Colocar Jogadores do Seu Elenco à Venda
         </h3>
         <div className="flex flex-wrap gap-2">
-          {mySquad.map((p) => (
-            <button
-              key={p.id}
-              type="button"
-              onClick={() =>
-                onSend({
-                  type: 'transfer:toggle_list',
-                  playerId: p.id,
-                  listed: !p.listedForSale,
-                })
-              }
-              className={`rounded-xl border px-3 py-1.5 text-xs font-bold transition cursor-pointer ${
-                p.listedForSale
-                  ? 'border-amber-400 bg-amber-500/20 text-amber-200'
-                  : 'border-slate-700 bg-slate-950 text-slate-300 hover:border-slate-500'
-              }`}
-            >
-              {p.position} • {p.name} ({p.strength}) {p.listedForSale ? '• À venda' : ''}
-            </button>
-          ))}
+          {mySquad
+            .filter((p) => !p.loan)
+            .map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() =>
+                  onSend({
+                    type: 'transfer:toggle_list',
+                    playerId: p.id,
+                    listed: !p.listedForSale,
+                  })
+                }
+                className={`rounded-xl border px-3 py-1.5 text-xs font-bold transition cursor-pointer ${
+                  p.listedForSale
+                    ? 'border-amber-400 bg-amber-500/20 text-amber-200'
+                    : 'border-slate-700 bg-slate-950 text-slate-300 hover:border-slate-500'
+                }`}
+              >
+                {p.position} • {p.name} ({p.strength}) {p.listedForSale ? '• À venda' : ''}
+              </button>
+            ))}
         </div>
       </section>
 
@@ -504,18 +673,47 @@ export function MarketTab({ room, onSend }: MarketTabProps) {
             </div>
 
             {modalPlayer.clubId !== null && (
+              <div className="grid grid-cols-2 gap-2 rounded-xl bg-slate-950 p-1 border border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => switchOfferMode('BUY')}
+                  className={`min-h-[38px] rounded-lg text-xs font-black transition cursor-pointer ${
+                    offerType === 'BUY'
+                      ? 'bg-emerald-500 text-slate-950'
+                      : 'text-slate-300 hover:bg-slate-800'
+                  }`}
+                >
+                  Compra Definitiva
+                </button>
+                <button
+                  type="button"
+                  onClick={() => switchOfferMode('LOAN')}
+                  className={`min-h-[38px] rounded-lg text-xs font-black transition cursor-pointer ${
+                    offerType === 'LOAN'
+                      ? 'bg-indigo-500 text-white'
+                      : 'text-slate-300 hover:bg-slate-800'
+                  }`}
+                >
+                  Empréstimo
+                </button>
+              </div>
+            )}
+
+            {modalPlayer.clubId !== null && (
               <div>
                 <label
                   htmlFor="offer-amount"
                   className="block text-xs font-bold text-slate-300 mb-1"
                 >
-                  Valor de transferência (R$) — Ref: {formatCurrency(modalPlayer.marketValue)}
+                  {offerType === 'LOAN'
+                    ? `Taxa de empréstimo (R$) — Valor de mercado: ${formatCurrency(modalPlayer.marketValue)}`
+                    : `Valor de transferência (R$) — Ref: ${formatCurrency(modalPlayer.marketValue)}`}
                 </label>
                 <input
                   id="offer-amount"
                   type="number"
                   min={0}
-                  step={50000}
+                  step={offerType === 'LOAN' ? 25000 : 50000}
                   value={offerAmount}
                   onChange={(e) => setOfferAmount(Number(e.target.value))}
                   className="w-full min-h-[44px] rounded-xl border border-slate-700 bg-slate-950 px-3 text-sm font-bold text-white tabular-nums"
@@ -526,26 +724,76 @@ export function MarketTab({ room, onSend }: MarketTabProps) {
               </div>
             )}
 
-            <div>
-              <label
-                htmlFor="offer-salary"
-                className="block text-xs font-bold text-slate-300 mb-1"
-              >
-                Salário mensal oferecido (R$) — Atual: {formatCurrency(modalPlayer.salary)}
-              </label>
-              <input
-                id="offer-salary"
-                type="number"
-                min={2000}
-                step={2000}
-                value={offerSalary}
-                onChange={(e) => setOfferSalary(Number(e.target.value))}
-                className="w-full min-h-[44px] rounded-xl border border-slate-700 bg-slate-950 px-3 text-sm font-bold text-white tabular-nums"
-              />
-            </div>
+            {modalPlayer.clubId !== null && offerType === 'LOAN' ? (
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label
+                    htmlFor="loan-rounds"
+                    className="block text-xs font-bold text-slate-300 mb-1"
+                  >
+                    Duração (rodadas)
+                  </label>
+                  <select
+                    id="loan-rounds"
+                    value={loanRounds}
+                    onChange={(e) => setLoanRounds(Number(e.target.value))}
+                    className="w-full min-h-[44px] rounded-xl border border-slate-700 bg-slate-950 px-3 text-xs font-bold text-white"
+                  >
+                    <option value={12}>12 rodadas (Curto)</option>
+                    <option value={20}>20 rodadas (Meia temp.)</option>
+                    <option value={38}>38 rodadas (1 temporada)</option>
+                    <option value={50}>50 rodadas (Longo)</option>
+                  </select>
+                </div>
+                <div>
+                  <label
+                    htmlFor="loan-wage-share"
+                    className="block text-xs font-bold text-slate-300 mb-1"
+                  >
+                    Salário pago por você
+                  </label>
+                  <select
+                    id="loan-wage-share"
+                    value={wageSharePct}
+                    onChange={(e) => setWageSharePct(Number(e.target.value))}
+                    className="w-full min-h-[44px] rounded-xl border border-slate-700 bg-slate-950 px-3 text-xs font-bold text-white"
+                  >
+                    <option value={50}>50% ({formatCurrency(Math.round(modalPlayer.salary * 0.5))}/mês)</option>
+                    <option value={75}>75% ({formatCurrency(Math.round(modalPlayer.salary * 0.75))}/mês)</option>
+                    <option value={100}>100% ({formatCurrency(modalPlayer.salary)}/mês)</option>
+                  </select>
+                </div>
+              </div>
+            ) : (
+              <div>
+                <label
+                  htmlFor="offer-salary"
+                  className="block text-xs font-bold text-slate-300 mb-1"
+                >
+                  Salário mensal oferecido (R$) — Atual: {formatCurrency(modalPlayer.salary)}
+                </label>
+                <input
+                  id="offer-salary"
+                  type="number"
+                  min={2000}
+                  step={2000}
+                  value={offerSalary}
+                  onChange={(e) => setOfferSalary(Number(e.target.value))}
+                  className="w-full min-h-[44px] rounded-xl border border-slate-700 bg-slate-950 px-3 text-sm font-bold text-white tabular-nums"
+                />
+              </div>
+            )}
 
             <div className="rounded-xl border border-sky-500/30 bg-sky-950/30 p-3 text-[11px] text-sky-200">
-              <strong>Regra de disputa:</strong> Se outro técnico da sala também tentar contratar este jogador da IA/livre na mesma rodada, vence quem oferecer maior valor (ou maior salário em caso de empate técnico).
+              {offerType === 'LOAN' ? (
+                <>
+                  <strong>Regra de empréstimo:</strong> O jogador volta automaticamente ao clube dono ao término do prazo. Em disputa com outro amigo na mesma rodada, compra definitiva tem prioridade; entre empréstimos vence maior taxa e maior % salarial.
+                </>
+              ) : (
+                <>
+                  <strong>Regra de disputa:</strong> Se outro técnico da sala também tentar contratar este jogador da IA/livre na mesma rodada, vence quem oferecer maior valor (ou maior salário em caso de empate técnico).
+                </>
+              )}
             </div>
 
             <div className="flex justify-end gap-2 pt-2">

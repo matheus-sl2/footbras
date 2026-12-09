@@ -17,6 +17,7 @@ export interface TeamLike {
   shortName: string;
   reputation: number;
   stadiumCapacity: number;
+  stadiumLevel?: number;
   ticketPrice: number;
   lineup: string[];
   bench: string[];
@@ -139,10 +140,20 @@ export function createMatchLiveState(
   players: Record<string, Player>,
   rng: Rng,
 ): MatchLiveState {
-  const pricePenalty = Math.max(-0.22, Math.min(0.14, (55 - homeClub.ticketPrice) * 0.0028));
+  const lvl = Math.max(1, Math.min(5, homeClub.stadiumLevel ?? 1));
+  const lvlOccupancyBonus = (lvl - 1) * 0.04;
+  const idealPrice = 55 + (lvl - 1) * 11;
+  const pricePenalty = Math.max(
+    -0.28,
+    Math.min(0.16, (idealPrice - homeClub.ticketPrice) * 0.0028),
+  );
   const occupancyBase =
-    0.38 + (homeClub.reputation / 100) * 0.42 + pricePenalty + rng.next() * 0.14;
-  const occupancy = Math.min(0.98, Math.max(0.18, occupancyBase));
+    0.36 +
+    (homeClub.reputation / 100) * 0.40 +
+    lvlOccupancyBonus +
+    pricePenalty +
+    rng.next() * 0.14;
+  const occupancy = Math.min(0.98, Math.max(0.15, occupancyBase));
   const attendance = Math.round(homeClub.stadiumCapacity * occupancy);
   const ticketRevenue = fixture.isNationalMatch ? 0 : attendance * homeClub.ticketPrice;
 

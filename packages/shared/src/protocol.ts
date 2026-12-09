@@ -3,6 +3,7 @@ import type {
   ClubTactics,
   LiveSessionState,
   MatchSpeed,
+  OfferType,
 } from './types.js';
 
 export type ClientMessage =
@@ -13,10 +14,30 @@ export type ClientMessage =
   | { type: 'club:auto_lineup' }
   | { type: 'club:update_tactics'; tactics: ClubTactics }
   | { type: 'club:set_ticket_price'; ticketPrice: number }
-  | { type: 'transfer:make_offer'; playerId: string; amount: number; offeredSalary: number }
+  | {
+      type: 'club:upgrade_stadium';
+      upgradeType: 'CAPACITY' | 'LEVEL';
+      seatsToAdd?: number;
+    }
+  | { type: 'club:sign_sponsor'; sponsorOfferId: string }
+  | { type: 'club:cancel_sponsor' }
+  | { type: 'club:upgrade_youth_academy' }
+  | { type: 'club:scout_youth' }
+  | { type: 'club:promote_youth'; prospectId: string }
+  | { type: 'club:release_youth'; prospectId: string }
+  | {
+      type: 'transfer:make_offer';
+      playerId: string;
+      amount: number;
+      offeredSalary: number;
+      offerType?: OfferType;
+      loanRounds?: number;
+      wageSharePct?: number;
+    }
   | { type: 'transfer:cancel_offer'; offerId: string }
   | { type: 'transfer:respond_offer'; offerId: string; accept: boolean }
   | { type: 'transfer:toggle_list'; playerId: string; listed: boolean }
+  | { type: 'transfer:return_loan'; playerId: string }
   | { type: 'career:respond_job_offer'; offerId: string; accept: boolean }
   | { type: 'career:resign_national_team' }
   | { type: 'national:call_up'; squadPlayerIds: string[] }

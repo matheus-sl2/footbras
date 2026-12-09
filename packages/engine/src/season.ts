@@ -15,6 +15,11 @@ import {
   evaluateRoundCareerEvents,
   resolvePendingJobOfferConflicts,
 } from './career.js';
+import {
+  advanceStadiumUpgrades,
+  applySponsorRoundPayouts,
+  evolveYouthAcademiesEndOfSeason,
+} from './club-management.js';
 import { applyRoundFinances } from './finances.js';
 import {
   autoCallUpNationalTeam,
@@ -26,7 +31,11 @@ import {
 import { createMatchLiveState, stepMatchMinute } from './match-engine.js';
 import type { Rng } from './rng.js';
 import { computeDivisionStandings } from './standings.js';
-import { resolvePendingAIOffers, runAITransfers } from './transfers.js';
+import {
+  processExpiredLoans,
+  resolvePendingAIOffers,
+  runAITransfers,
+} from './transfers.js';
 
 export function startRoundLiveMatches(
   world: WorldState,
@@ -145,6 +154,11 @@ export function finalizeRound(
   }
 
   applyRoundFinances(world, matchList);
+  const clubMatches = matchList.filter((m) => !m.isNationalMatch);
+  if (clubMatches.length > 0) {
+    applySponsorRoundPayouts(world, clubMatches, rng);
+    advanceStadiumUpgrades(world);
+  }
   advanceCupBracketIfStageCompleted(world, world.currentRound, rng);
 
   // Resolve pending transfer offers (C1) and pending job offer conflicts (C6)
@@ -166,6 +180,9 @@ export function finalizeRound(
   } else {
     world.currentRound = nextRound;
   }
+
+  // Return expired loans after round advances
+  processExpiredLoans(world, managers);
 
   // Evaluate sackings, mid-season & end-of-season job offers, national team invites
   evaluateRoundCareerEvents(world, managers, rng);
@@ -423,6 +440,8 @@ export function advanceToNextSeason(
   }
 
   world.seasonYear += 1;
+  processExpiredLoans(world, managers);
+  evolveYouthAcademiesEndOfSeason(world, rng);
   buildSeasonSchedule(world, rng);
 
   for (const club of Object.values(world.clubs)) {

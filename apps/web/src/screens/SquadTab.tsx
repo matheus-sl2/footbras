@@ -271,6 +271,19 @@ export function SquadTab({ room, onSend }: SquadTabProps) {
         <td className="py-2 px-2.5">
           <div className="flex items-center gap-2 flex-wrap">
             <span className="font-bold text-white text-sm">{p.name}</span>
+            {p.loan && (
+              <span
+                className="rounded bg-indigo-500/20 border border-indigo-400/40 px-1.5 py-0.5 text-[10px] font-bold text-indigo-200"
+                title={`Emprestado pelo ${room.world.clubs[p.loan.parentClubId]?.name ?? 'clube'} até ${p.loan.returnSeasonYear} R${p.loan.returnRound}`}
+              >
+                EMP ({room.world.clubs[p.loan.parentClubId]?.shortName ?? '?'})
+              </span>
+            )}
+            {p.isYouthAcademy && (
+              <span className="rounded bg-cyan-500/20 px-1.5 py-0.5 text-[10px] font-bold text-cyan-300">
+                Base
+              </span>
+            )}
             {p.listedForSale && (
               <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-bold text-amber-300">
                 À venda

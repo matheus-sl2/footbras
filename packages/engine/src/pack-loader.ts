@@ -11,6 +11,7 @@ import type {
   WorldState,
 } from '@footbras/shared';
 import { buildSeasonSchedule } from './calendar.js';
+import { ensureWorldManagementInitialized } from './club-management.js';
 import { autoCallUpNationalTeam, autoPickLineup } from './lineup.js';
 import { createRng, type Rng } from './rng.js';
 
@@ -474,5 +475,6 @@ export function createWorldFromPack(
   };
 
   buildSeasonSchedule(world, rng);
+  ensureWorldManagementInitialized(world, rng);
   return world;
 }

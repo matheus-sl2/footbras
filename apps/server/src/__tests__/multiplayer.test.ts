@@ -311,6 +311,69 @@ describe('Integração Multiplayer WebSocket + Persistência SQLite', () => {
         (s) => Object.keys(s.managers).length === 1,
       );
       expect(afterKick.managers[friendAuth.managerId]).toBeUndefined();
+
+      // 7. Marco 3 WS flows: Sponsor, Stadium Upgrade, Youth Academy Promotion & Custom Pack API
+      const flaState = afterKick.world.clubs['flamengo']!;
+      const sponsorOffer = flaState.availableSponsors?.[0];
+      expect(sponsorOffer).toBeDefined();
+      cHost2.send({ type: 'club:sign_sponsor', sponsorOfferId: sponsorOffer!.id });
+      const afterSponsor = await cHost2.waitFor(
+        (s) => s.world.clubs['flamengo']?.sponsor?.id === sponsorOffer!.id,
+      );
+      expect(afterSponsor.world.clubs['flamengo']?.sponsor?.name).toBe(sponsorOffer!.name);
+
+      cHost2.send({
+        type: 'club:upgrade_stadium',
+        upgradeType: 'CAPACITY',
+        seatsToAdd: 5_000,
+      });
+      await cHost2.waitFor((s) => Boolean(s.world.clubs['flamengo']?.stadiumUpgrade));
+
+      const firstProspect = afterSponsor.world.clubs['flamengo']?.youthSquad?.[0];
+      expect(firstProspect).toBeDefined();
+      cHost2.send({ type: 'club:promote_youth', prospectId: firstProspect!.id });
+      const afterPromote = await cHost2.waitFor((s) =>
+        Boolean(s.world.players[firstProspect!.id]),
+      );
+      expect(afterPromote.world.players[firstProspect!.id]?.isYouthAcademy).toBe(true);
+
+      // Custom Pack validation & room creation with customPack
+      const defaultPackRes = await fetch(`${addr2}/api/packs/default`);
+      expect(defaultPackRes.status).toBe(200);
+      const customPack = (await defaultPackRes.json()) as {
+        name: string;
+        version: string;
+        clubs: Array<{ id: string; name: string }>;
+      };
+      customPack.name = 'Pack Personalizado Amigos';
+      customPack.clubs[0]!.name = 'Flamengo Custom FC';
+
+      const valRes = await fetch(`${addr2}/api/packs/validate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(customPack),
+      });
+      expect(valRes.status).toBe(200);
+
+      const customRoomRes = await fetch(`${addr2}/api/rooms`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          roomName: 'Liga Custom',
+          hostName: 'EditorHost',
+          hostPin: '9999',
+          seed: 777,
+          customPack,
+        }),
+      });
+      expect(customRoomRes.status).toBe(201);
+      const customAuth = (await customRoomRes.json()) as { code: string; token: string };
+      const cCustom = new TestWsClient(
+        `${addr2.replace('http://', 'ws://')}/ws?code=${customAuth.code}&token=${customAuth.token}`,
+      );
+      clients.push(cCustom);
+      const customSync = await cCustom.waitFor((s) => s.phase === 'LOBBY');
+      expect(customSync.world.clubs[customPack.clubs[0]!.id]?.name).toBe('Flamengo Custom FC');
     } finally {
       for (const c of clients) {
         c.close();

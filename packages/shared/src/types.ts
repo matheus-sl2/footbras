@@ -41,6 +41,14 @@ export interface ClubTactics {
   marking: MarkingStyle;
 }
 
+export interface PlayerLoan {
+  parentClubId: string;
+  returnSeasonYear: number;
+  returnRound: number;
+  wageSharePct: number;
+  loanFee: number;
+}
+
 export interface Player {
   id: string;
   name: string;
@@ -62,6 +70,53 @@ export interface Player {
   goalsSeason: number;
   assistsSeason: number;
   isYouthAcademy?: boolean;
+  loan?: PlayerLoan | null;
+}
+
+export interface StadiumUpgrade {
+  type: 'CAPACITY' | 'LEVEL';
+  targetValue: number;
+  roundsRemaining: number;
+  totalRounds: number;
+  cost: number;
+  description: string;
+}
+
+export type SponsorTier = 'REGIONAL' | 'NACIONAL' | 'MASTER' | 'INTERNACIONAL';
+
+export interface SponsorOffer {
+  id: string;
+  name: string;
+  tier: SponsorTier;
+  perRoundRevenue: number;
+  signingBonus: number;
+  winBonus: number;
+  durationRounds: number;
+  minReputation: number;
+}
+
+export interface SponsorDeal {
+  id: string;
+  name: string;
+  tier: SponsorTier;
+  perRoundRevenue: number;
+  signingBonus: number;
+  winBonus: number;
+  roundsRemaining: number;
+  totalRounds: number;
+}
+
+export interface YouthProspect {
+  id: string;
+  name: string;
+  nationality: string;
+  position: Position;
+  age: number;
+  strength: number;
+  potential: number;
+  traits: Trait[];
+  salary: number;
+  marketValue: number;
 }
 
 export interface Club {
@@ -81,7 +136,15 @@ export interface Club {
   reservedFunds: number;
   stadiumName: string;
   stadiumCapacity: number;
+  stadiumLevel?: number;
+  stadiumUpgrade?: StadiumUpgrade | null;
   ticketPrice: number;
+  sponsor?: SponsorDeal | null;
+  availableSponsors?: SponsorOffer[];
+  lastSponsorRevenue?: number;
+  youthAcademyLevel?: number;
+  youthSquad?: YouthProspect[];
+  lastYouthScoutRound?: number;
   lineup: string[];
   bench: string[];
   tactics: ClubTactics;
@@ -133,6 +196,8 @@ export type PublicManager = Omit<Manager, 'pinHash'>;
 
 export type OfferTargetType = 'AI_CLUB' | 'FREE_AGENT' | 'HUMAN_CLUB';
 
+export type OfferType = 'BUY' | 'LOAN';
+
 export type OfferStatus = 'PENDING' | 'ACCEPTED' | 'REJECTED' | 'CANCELLED';
 
 export interface TransferOffer {
@@ -141,8 +206,11 @@ export interface TransferOffer {
   fromClubId: string;
   toClubId: string | null;
   targetType: OfferTargetType;
+  offerType?: OfferType;
   amount: number;
   offeredSalary: number;
+  loanRounds?: number;
+  wageSharePct?: number;
   status: OfferStatus;
   createdRound: number;
   resolvedRound?: number;

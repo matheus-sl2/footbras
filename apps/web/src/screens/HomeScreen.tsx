@@ -1,6 +1,8 @@
-import { ArrowRight, Play, Shield, Trophy, Users } from 'lucide-react';
+import { ArrowRight, FileJson, Play, Shield, Trophy, Users, X } from 'lucide-react';
 import { useState } from 'react';
+import type { ClubPackData } from '@footbras/shared';
 import { getApiBaseUrl, type SavedSession } from '../lib/ws-client';
+import { PackEditorScreen } from './PackEditorScreen';
 
 interface HomeScreenProps {
   savedSession: SavedSession | null;
@@ -23,8 +25,23 @@ export function HomeScreen({
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [showPackEditor, setShowPackEditor] = useState(false);
+  const [customPack, setCustomPack] = useState<ClubPackData | null>(null);
 
   const apiBase = getApiBaseUrl();
+
+  if (showPackEditor) {
+    return (
+      <PackEditorScreen
+        initialPack={customPack}
+        onApplyPack={(pack) => {
+          setCustomPack(pack);
+          setShowPackEditor(false);
+        }}
+        onBack={() => setShowPackEditor(false)}
+      />
+    );
+  }
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -38,6 +55,7 @@ export function HomeScreen({
           roomName: roomName.trim() || undefined,
           hostName: createName.trim(),
           hostPin: createPin.trim(),
+          customPack: customPack ?? undefined,
         }),
       });
       const data = (await res.json()) as {
@@ -219,6 +237,21 @@ export function HomeScreen({
                   className="w-full min-h-[44px] rounded-xl border border-slate-700 bg-slate-950 px-3.5 text-sm text-white placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
                 />
               </div>
+
+              {customPack && (
+                <div className="rounded-xl border border-emerald-500/40 bg-emerald-950/30 px-3 py-2 flex items-center justify-between gap-2 text-xs">
+                  <span className="font-bold text-emerald-200 truncate">
+                    Pack ativo: {customPack.name} ({customPack.clubs.length} clubes BR)
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setCustomPack(null)}
+                    className="inline-flex items-center gap-1 rounded-lg bg-slate-800 px-2 py-1 text-[11px] font-bold text-slate-300 hover:bg-slate-700 cursor-pointer shrink-0"
+                  >
+                    <X className="h-3 w-3" /> Padrão
+                  </button>
+                </div>
+              )}
             </div>
 
             <button
@@ -319,12 +352,37 @@ export function HomeScreen({
           </form>
         </div>
 
+        {/* Pack Editor & Importer Card */}
+        <section className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4 flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-500/15 text-amber-400">
+              <FileJson className="h-5 w-5" />
+            </div>
+            <div>
+              <h2 className="text-sm font-extrabold text-white">
+                Editor &amp; Importador de Packs JSON
+              </h2>
+              <p className="text-xs text-slate-400">
+                Edite clubes, divisões, cores e elencos ou importe um arquivo <code className="font-mono text-slate-200">.json</code> personalizado antes de criar a sala.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowPackEditor(true)}
+            className="inline-flex min-h-[40px] items-center gap-2 rounded-xl border border-amber-400/40 bg-amber-500/15 px-4 py-2 text-xs font-black text-amber-200 hover:bg-amber-500/25 cursor-pointer"
+          >
+            <FileJson className="h-4 w-4" />
+            {customPack ? 'Editar Pack Personalizado' : 'Abrir Editor de Packs'}
+          </button>
+        </section>
+
         <footer className="flex flex-wrap items-center justify-center gap-6 text-xs text-slate-400 pt-2">
           <span className="inline-flex items-center gap-1.5">
             <Shield className="h-3.5 w-3.5 text-emerald-400" />
             Protegido por PIN e Auto-save por rodada
           </span>
-          <span>80 clubes nas Séries A, B, C e D + Copa do Brasil</span>
+          <span>Estaduais, Séries A–D, Copa do Brasil, Libertadores, Base, Patrocínio &amp; Empréstimos</span>
         </footer>
       </div>
     </main>

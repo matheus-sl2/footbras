@@ -1,5 +1,4 @@
 import type { MatchLiveState, WorldState } from '@footbras/shared';
-import { getClubPlayers } from './lineup.js';
 
 export function applyRoundFinances(
   world: WorldState,
@@ -21,11 +20,30 @@ export function applyRoundFinances(
     home.lastTicketRevenue = match.ticketRevenue;
   }
 
+  // Compute monthly wage liability per club taking active loans into account
+  const monthlyWageByClub = new Map<string, number>();
+  for (const p of Object.values(world.players)) {
+    if (!p.clubId) continue;
+    if (p.loan) {
+      const share = Math.max(0, Math.min(100, p.loan.wageSharePct)) / 100;
+      const borrowerWage = p.salary * share;
+      const parentWage = p.salary * (1 - share);
+      monthlyWageByClub.set(p.clubId, (monthlyWageByClub.get(p.clubId) ?? 0) + borrowerWage);
+      if (world.clubs[p.loan.parentClubId]) {
+        monthlyWageByClub.set(
+          p.loan.parentClubId,
+          (monthlyWageByClub.get(p.loan.parentClubId) ?? 0) + parentWage,
+        );
+      }
+    } else {
+      monthlyWageByClub.set(p.clubId, (monthlyWageByClub.get(p.clubId) ?? 0) + p.salary);
+    }
+  }
+
   for (const club of Object.values(world.clubs)) {
     // Only charge round payroll on Brazilian clubs or foreign clubs that actually played this round
     if (club.isForeign && !playedClubIds.has(club.id)) continue;
-    const squad = getClubPlayers(club.id, world.players);
-    const monthlyWages = squad.reduce((sum, p) => sum + p.salary, 0);
+    const monthlyWages = monthlyWageByClub.get(club.id) ?? 0;
     // ~50 club rounds per season -> 20% of monthly payroll per club round
     const roundWage = Math.round(monthlyWages * 0.2);
     club.cash -= roundWage;

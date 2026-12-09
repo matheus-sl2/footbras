@@ -3,6 +3,7 @@ import type {
   ClubLeagueTier,
   Manager,
   OfferTargetType,
+  OfferType,
   Player,
   TransferOffer,
   WorldState,
@@ -41,6 +42,9 @@ export function submitTransferOffer(
     playerId: string;
     amount: number;
     offeredSalary: number;
+    offerType?: OfferType;
+    loanRounds?: number;
+    wageSharePct?: number;
   },
 ):
   | {
@@ -57,6 +61,20 @@ export function submitTransferOffer(
   if (player.clubId === buyer.id) {
     return { ok: false, reason: 'Esse jogador já faz parte do seu elenco.' };
   }
+  if (player.loan) {
+    return {
+      ok: false,
+      reason: 'Este jogador está emprestado no momento e não pode ser negociado.',
+    };
+  }
+
+  const offerType: OfferType = params.offerType ?? 'BUY';
+  if (offerType === 'LOAN' && player.clubId === null) {
+    return {
+      ok: false,
+      reason: 'Jogadores sem clube devem ser contratados em definitivo (sem taxa).',
+    };
+  }
 
   const squadCount = getClubPlayers(buyer.id, world.players).length;
   if (squadCount >= MAX_SQUAD_SIZE) {
@@ -67,7 +85,18 @@ export function submitTransferOffer(
   }
 
   const amount = player.clubId === null ? 0 : Math.max(0, Math.round(params.amount));
-  const offeredSalary = Math.max(1000, Math.round(params.offeredSalary));
+  const offeredSalary =
+    offerType === 'LOAN'
+      ? player.salary
+      : Math.max(1000, Math.round(params.offeredSalary));
+  const loanRounds =
+    offerType === 'LOAN'
+      ? Math.max(8, Math.min(60, Math.round(params.loanRounds ?? 20)))
+      : undefined;
+  const wageSharePct =
+    offerType === 'LOAN'
+      ? Math.max(50, Math.min(100, Math.round(params.wageSharePct ?? 100)))
+      : undefined;
 
   if (getAvailableCash(buyer) < amount) {
     return {
@@ -106,8 +135,11 @@ export function submitTransferOffer(
     fromClubId: buyer.id,
     toClubId: player.clubId,
     targetType,
+    offerType,
     amount,
     offeredSalary,
+    loanRounds,
+    wageSharePct,
     status: 'PENDING',
     createdRound: world.currentRound,
   };
@@ -154,8 +186,9 @@ function executeTransfer(
   const buyer = world.clubs[offer.fromClubId]!;
   const seller = offer.toClubId ? world.clubs[offer.toClubId] : undefined;
   const player = world.players[offer.playerId]!;
+  const isLoan = (offer.offerType ?? 'BUY') === 'LOAN';
 
-  // Release reserved funds & settle transfer cash
+  // Release reserved funds & settle transfer/loan cash
   buyer.reservedFunds = Math.max(0, buyer.reservedFunds - offer.amount);
   buyer.cash -= offer.amount;
   if (seller) {
@@ -172,8 +205,25 @@ function executeTransfer(
   }
 
   player.clubId = buyer.id;
-  player.salary = offer.offeredSalary;
   player.listedForSale = false;
+
+  if (isLoan && seller) {
+    const duration = offer.loanRounds ?? 20;
+    const rawEnd = world.currentRound + duration;
+    const wrapsSeason = rawEnd > world.totalRounds;
+    player.loan = {
+      parentClubId: seller.id,
+      returnSeasonYear: wrapsSeason ? world.seasonYear + 1 : world.seasonYear,
+      returnRound: wrapsSeason
+        ? Math.max(1, rawEnd - world.totalRounds)
+        : rawEnd,
+      wageSharePct: offer.wageSharePct ?? 100,
+      loanFee: offer.amount,
+    };
+  } else {
+    player.salary = offer.offeredSalary;
+    player.loan = null;
+  }
 
   offer.status = 'ACCEPTED';
   offer.resolvedRound = world.currentRound;
@@ -239,12 +289,18 @@ export function respondHumanTransferOffer(
       reason: `${buyer.name} atingiu o limite máximo de elenco.`,
     };
   }
+  if (player.loan) {
+    return { ok: false, reason: 'Este jogador já está emprestado.' };
+  }
   if (buyer.cash < offer.amount) {
     return { ok: false, reason: 'O comprador não possui saldo suficiente.' };
   }
 
+  const isLoan = (offer.offerType ?? 'BUY') === 'LOAN';
   const { removedStarterFromSeller } = executeTransfer(world, offer);
-  offer.resolutionNote = `Negociação direta fechada entre ${seller.name} e ${buyer.name}.`;
+  offer.resolutionNote = isLoan
+    ? `Empréstimo fechado entre ${seller.name} e ${buyer.name} por ${offer.loanRounds ?? 20} rodadas (${offer.wageSharePct ?? 100}% salário).`
+    : `Negociação direta fechada entre ${seller.name} e ${buyer.name}.`;
 
   // Conflict C2: cancel ALL other PENDING offers for the same player and refund their reservedFunds
   const cancelledCompetingOffers: TransferOffer[] = [];
@@ -260,7 +316,7 @@ export function respondHumanTransferOffer(
       }
       other.status = 'CANCELLED';
       other.resolvedRound = world.currentRound;
-      other.resolutionNote = `${player.name} acertou transferência com ${buyer.name} antes.`;
+      other.resolutionNote = `${player.name} acertou com ${buyer.name} antes.`;
       cancelledCompetingOffers.push(other);
     }
   }
@@ -279,8 +335,12 @@ export function respondHumanTransferOffer(
     round: world.currentRound,
     seasonYear: world.seasonYear,
     category: 'TRANSFER',
-    title: `${player.name} é o novo reforço do ${buyer.name}!`,
-    body: `${buyer.name} fechou contratação junto ao ${seller.name} por R$ ${(offer.amount / 1_000_000).toFixed(2)}M.`,
+    title: isLoan
+      ? `${player.name} chega emprestado ao ${buyer.name}!`
+      : `${player.name} é o novo reforço do ${buyer.name}!`,
+    body: isLoan
+      ? `${seller.name} cedeu ${player.name} por empréstimo ao ${buyer.name} por ${offer.loanRounds ?? 20} rodadas (taxa R$ ${(offer.amount / 1_000_000).toFixed(2)}M, ${offer.wageSharePct ?? 100}% do salário).`
+      : `${buyer.name} fechou contratação junto ao ${seller.name} por R$ ${(offer.amount / 1_000_000).toFixed(2)}M.`,
     relatedClubIds: [buyer.id, seller.id],
   });
 
@@ -299,11 +359,27 @@ function minimumAcceptablePrice(
     : Math.round(player.marketValue * 1.15);
 }
 
+function minimumAcceptableLoanTerms(
+  player: Player,
+  sellerClub: Club | undefined,
+  sellerSquadCount: number,
+): { minFee: number; minWageSharePct: number } | null {
+  if (!sellerClub) return null;
+  if (sellerSquadCount <= MIN_SQUAD_SIZE) return null;
+  const minFee = Math.max(
+    50_000,
+    Math.round(player.marketValue * (player.listedForSale ? 0.08 : 0.14)),
+  );
+  const minWageSharePct = player.listedForSale ? 50 : 75;
+  return { minFee, minWageSharePct };
+}
+
 /**
  * Conflict C1: Resolves all pending AI_CLUB and FREE_AGENT offers simultaneously at round turn.
  * Priority:
- * 1) Highest transfer fee (if > 5% above runners-up)
- * 2) Technical tie (within 5% or free agent): highest offered salary
+ * 0) Permanent purchase (BUY) beats LOAN when both meet seller terms
+ * 1) Highest transfer/loan fee (if > 5% above runners-up)
+ * 2) Technical tie (within 5% or free agent): highest offered salary (BUY) or highest wageSharePct (LOAN)
  * 3) Tie: higher division (A > B > C > D) then higher club reputation
  * 4) Final tiebreaker: deterministic RNG
  */
@@ -333,23 +409,42 @@ export function resolvePendingAIOffers(
       ? getClubPlayers(sellerClub.id, world.players).length
       : 99;
     const minPrice = minimumAcceptablePrice(player, sellerClub, sellerSquadCount);
+    const minLoan = minimumAcceptableLoanTerms(player, sellerClub, sellerSquadCount);
 
     const eligible: TransferOffer[] = [];
     const rejectedImmediately: TransferOffer[] = [];
 
     for (const offer of offers) {
+      if (player.loan) {
+        rejectedImmediately.push(offer);
+        continue;
+      }
       const buyer = world.clubs[offer.fromClubId];
       const buyerCount = buyer ? getClubPlayers(buyer.id, world.players).length : MAX_SQUAD_SIZE;
-      const minSalary = Math.round(player.salary * (player.clubId ? 1.0 : 0.85));
-
-      const priceOk = minPrice !== null && offer.amount >= minPrice;
-      const salaryOk = offer.offeredSalary >= minSalary;
       const buyerOk = Boolean(buyer) && buyerCount < MAX_SQUAD_SIZE && buyer!.cash >= offer.amount;
+      const isLoan = (offer.offerType ?? 'BUY') === 'LOAN';
 
-      if (priceOk && salaryOk && buyerOk) {
-        eligible.push(offer);
+      if (isLoan) {
+        const share = offer.wageSharePct ?? 100;
+        const loanOk =
+          minLoan !== null &&
+          offer.amount >= minLoan.minFee &&
+          share >= minLoan.minWageSharePct;
+        if (loanOk && buyerOk) {
+          eligible.push(offer);
+        } else {
+          rejectedImmediately.push(offer);
+        }
       } else {
-        rejectedImmediately.push(offer);
+        const minSalary = Math.round(player.salary * (player.clubId ? 1.0 : 0.85));
+        const priceOk = minPrice !== null && offer.amount >= minPrice;
+        const salaryOk = offer.offeredSalary >= minSalary;
+
+        if (priceOk && salaryOk && buyerOk) {
+          eligible.push(offer);
+        } else {
+          rejectedImmediately.push(offer);
+        }
       }
     }
 
@@ -362,25 +457,36 @@ export function resolvePendingAIOffers(
       rej.resolvedRound = world.currentRound;
       rej.resolutionNote =
         minPrice === null
-          ? `${sellerClub?.name ?? 'Clube'} não pode vender abaixo do elenco mínimo.`
-          : 'Proposta abaixo do valor ou salário exigido.';
+          ? `${sellerClub?.name ?? 'Clube'} não pode liberar abaixo do elenco mínimo.`
+          : (rej.offerType ?? 'BUY') === 'LOAN'
+            ? 'Proposta de empréstimo abaixo da taxa ou divisão salarial exigida.'
+            : 'Proposta abaixo do valor ou salário exigido.';
     }
 
     if (eligible.length === 0) {
       continue;
     }
 
-    // Rank eligible offers according to C1 rules
-    const maxAmount = Math.max(...eligible.map((o) => o.amount));
+    // If any valid BUY offer exists, permanent sale takes precedence over LOAN offers
+    const hasBuyOffer = eligible.some((o) => (o.offerType ?? 'BUY') === 'BUY');
+    const finalists = hasBuyOffer
+      ? eligible.filter((o) => (o.offerType ?? 'BUY') === 'BUY')
+      : eligible;
+    const beatenLoans = hasBuyOffer
+      ? eligible.filter((o) => (o.offerType ?? 'BUY') === 'LOAN')
+      : [];
+
+    // Rank finalists according to C1 rules
+    const maxAmount = Math.max(...finalists.map((o) => o.amount));
     const closeThreshold = maxAmount * 0.95;
 
     // Assign random tie-break score deterministically before sorting
     const tieNoise = new Map<string, number>();
-    for (const o of eligible) {
+    for (const o of finalists) {
       tieNoise.set(o.id, rng.next());
     }
 
-    eligible.sort((a, b) => {
+    finalists.sort((a, b) => {
       const aTopTier = a.amount >= closeThreshold;
       const bTopTier = b.amount >= closeThreshold;
       if (aTopTier !== bTopTier) return aTopTier ? -1 : 1;
@@ -390,12 +496,15 @@ export function resolvePendingAIOffers(
         return b.amount - a.amount;
       }
 
-      // If within 5% (or free agent where both are 0), salary decides!
-      if (b.offeredSalary !== a.offeredSalary) {
+      if ((a.offerType ?? 'BUY') === 'LOAN' && (b.offerType ?? 'BUY') === 'LOAN') {
+        const shareDiff = (b.wageSharePct ?? 100) - (a.wageSharePct ?? 100);
+        if (shareDiff !== 0) return shareDiff;
+      } else if (b.offeredSalary !== a.offeredSalary) {
+        // If within 5% (or free agent where both are 0), salary decides!
         return b.offeredSalary - a.offeredSalary;
       }
 
-      // Then higher transfer amount even within 5%
+      // Then higher transfer/loan amount even within 5%
       if (b.amount !== a.amount) {
         return b.amount - a.amount;
       }
@@ -413,15 +522,18 @@ export function resolvePendingAIOffers(
       return (tieNoise.get(b.id) ?? 0) - (tieNoise.get(a.id) ?? 0);
     });
 
-    const winner = eligible[0]!;
-    const losers = eligible.slice(1);
+    const winner = finalists[0]!;
+    const losers = [...finalists.slice(1), ...beatenLoans];
     const winnerClub = world.clubs[winner.fromClubId]!;
+    const winnerIsLoan = (winner.offerType ?? 'BUY') === 'LOAN';
 
     executeTransfer(world, winner);
     winner.resolutionNote =
       losers.length > 0
-        ? `Venceu disputa contra ${losers.length} clube(s) por ${player.name}.`
-        : `${player.name} contratado por ${winnerClub.name}.`;
+        ? `Venceu disputa contra ${losers.length} clube(s) por ${player.name}${winnerIsLoan ? ' (empréstimo)' : ''}.`
+        : winnerIsLoan
+          ? `${player.name} chegou emprestado ao ${winnerClub.name} por ${winner.loanRounds ?? 20} rodadas.`
+          : `${player.name} contratado por ${winnerClub.name}.`;
 
     for (const loser of losers) {
       const loserClub = world.clubs[loser.fromClubId];
@@ -443,7 +555,9 @@ export function resolvePendingAIOffers(
         seasonYear: world.seasonYear,
         category: 'TRANSFER',
         title: `Disputa de mercado: ${winnerClub.name} leva ${player.name}!`,
-        body: `${winnerClub.name} superou ${loserNames} na corrida por ${player.name} (taxa R$ ${(winner.amount / 1_000_000).toFixed(2)}M, salário R$ ${(winner.offeredSalary / 1000).toFixed(0)} mil).`,
+        body: winnerIsLoan
+          ? `${winnerClub.name} superou ${loserNames} pelo empréstimo de ${player.name} (taxa R$ ${(winner.amount / 1_000_000).toFixed(2)}M, ${winner.wageSharePct ?? 100}% salário).`
+          : `${winnerClub.name} superou ${loserNames} na corrida por ${player.name} (taxa R$ ${(winner.amount / 1_000_000).toFixed(2)}M, salário R$ ${(winner.offeredSalary / 1000).toFixed(0)} mil).`,
         relatedClubIds: [winnerClub.id, ...losers.map((l) => l.fromClubId)],
       });
     } else {
@@ -452,12 +566,111 @@ export function resolvePendingAIOffers(
         round: world.currentRound,
         seasonYear: world.seasonYear,
         category: 'TRANSFER',
-        title: `${winnerClub.name} contrata ${player.name}`,
-        body: `O atleta assinou com ${winnerClub.name}${sellerClub ? ` vindo do ${sellerClub.name}` : ' (sem clube)'}.`,
+        title: winnerIsLoan
+          ? `${winnerClub.name} acerta empréstimo de ${player.name}`
+          : `${winnerClub.name} contrata ${player.name}`,
+        body: winnerIsLoan
+          ? `${player.name} defenderá o ${winnerClub.name} por ${winner.loanRounds ?? 20} rodadas emprestado pelo ${sellerClub?.name ?? 'clube de origem'}.`
+          : `O atleta assinou com ${winnerClub.name}${sellerClub ? ` vindo do ${sellerClub.name}` : ' (sem clube)'}.`,
         relatedClubIds: sellerClub ? [winnerClub.id, sellerClub.id] : [winnerClub.id],
       });
     }
   }
+}
+
+export function returnLoanPlayerEarly(
+  world: WorldState,
+  managers: Record<string, Manager>,
+  playerId: string,
+  borrowerClubId: string,
+): { ok: true; parentClubName: string } | { ok: false; reason: string } {
+  const player = world.players[playerId];
+  const borrower = world.clubs[borrowerClubId];
+  if (!player || !borrower || player.clubId !== borrower.id || !player.loan) {
+    return { ok: false, reason: 'Jogador emprestado não encontrado no seu elenco.' };
+  }
+  if (getClubPlayers(borrower.id, world.players).length <= MIN_SQUAD_SIZE) {
+    return {
+      ok: false,
+      reason: `Você precisa manter pelo menos ${MIN_SQUAD_SIZE} jogadores no elenco.`,
+    };
+  }
+  const parent = world.clubs[player.loan.parentClubId];
+  const wasStarter = borrower.lineup.includes(player.id);
+  borrower.lineup = borrower.lineup.filter((id) => id !== player.id);
+  borrower.bench = borrower.bench.filter((id) => id !== player.id);
+
+  player.clubId = parent ? parent.id : null;
+  player.loan = null;
+
+  if (wasStarter) {
+    const mgr = getHumanManagerByClubId(managers, borrower.id);
+    if (mgr) mgr.ready = false;
+  }
+
+  world.news.unshift({
+    id: `news-loan-ret-${player.id}-${world.seasonYear}-r${world.currentRound}`,
+    round: world.currentRound,
+    seasonYear: world.seasonYear,
+    category: 'TRANSFER',
+    title: `${player.name} retorna ao ${parent?.name ?? 'mercado livre'}`,
+    body: `${borrower.name} encerrou antecipadamente o empréstimo de ${player.name}.`,
+    relatedClubIds: parent ? [borrower.id, parent.id] : [borrower.id],
+  });
+
+  return { ok: true, parentClubName: parent?.name ?? 'Mercado Livre' };
+}
+
+export function processExpiredLoans(
+  world: WorldState,
+  managers: Record<string, Manager>,
+): string[] {
+  const unreadyManagerIds: string[] = [];
+
+  for (const player of Object.values(world.players)) {
+    if (!player.loan) continue;
+    const expired =
+      world.seasonYear > player.loan.returnSeasonYear ||
+      (world.seasonYear === player.loan.returnSeasonYear &&
+        world.currentRound >= player.loan.returnRound);
+    if (!expired) continue;
+
+    const borrower = player.clubId ? world.clubs[player.clubId] : undefined;
+    const parent = world.clubs[player.loan.parentClubId];
+    let wasStarter = false;
+
+    if (borrower) {
+      wasStarter = borrower.lineup.includes(player.id);
+      borrower.lineup = borrower.lineup.filter((id) => id !== player.id);
+      borrower.bench = borrower.bench.filter((id) => id !== player.id);
+    }
+
+    player.clubId = parent ? parent.id : null;
+    player.loan = null;
+
+    if (wasStarter && borrower) {
+      const mgr = getHumanManagerByClubId(managers, borrower.id);
+      if (mgr && mgr.ready) {
+        mgr.ready = false;
+        unreadyManagerIds.push(mgr.id);
+      }
+    }
+
+    world.news.unshift({
+      id: `news-loan-exp-${player.id}-${world.seasonYear}-r${world.currentRound}`,
+      round: world.currentRound,
+      seasonYear: world.seasonYear,
+      category: 'TRANSFER',
+      title: `Fim de empréstimo: ${player.name} volta ao ${parent?.name ?? 'mercado'}`,
+      body: `O empréstimo de ${player.name}${borrower ? ` no ${borrower.name}` : ''} terminou e o atleta se reapresentou ao ${parent?.name ?? 'mercado livre'}.`,
+      relatedClubIds: [
+        ...(borrower ? [borrower.id] : []),
+        ...(parent ? [parent.id] : []),
+      ],
+    });
+  }
+
+  return unreadyManagerIds;
 }
 
 export function runAITransfers(

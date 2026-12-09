@@ -11,6 +11,7 @@ import type {
   ServerMessage,
   TransferOffer,
 } from '@footbras/shared';
+import { validateClubPack } from '@footbras/shared';
 import {
   advanceToNextSeason,
   applyLiveSubstitution,
@@ -18,16 +19,25 @@ import {
   autoCallUpNationalTeam,
   autoPickLineup,
   autoPickNationalLineup,
+  cancelActiveSponsor,
   cancelTransferOffer,
   createRng,
   createWorldFromPack,
+  ensureWorldManagementInitialized,
   finalizeRound,
+  promoteYouthProspect,
+  releaseYouthProspect,
   resignNationalTeam,
   respondHumanTransferOffer,
   respondJobOffer,
+  returnLoanPlayerEarly,
+  scoutYouthProspects,
+  signSponsorOffer,
   startRoundLiveMatches,
+  startStadiumUpgrade,
   stepMatchMinute,
   submitTransferOffer,
+  upgradeYouthAcademy,
   validateLineupChange,
   validateNationalCallUp,
   validateNationalLineupChange,
@@ -76,11 +86,27 @@ export class RoomManager {
     hostName: string;
     hostPin: string;
     seed?: number;
+    customPack?: ClubPackData;
   }): Promise<{ code: string; managerId: string; token: string }> {
     const cleanName = params.hostName.trim();
     const cleanPin = params.hostPin.trim();
     if (!cleanName || cleanPin.length < 4) {
       throw new Error('Informe seu nome e um PIN de pelo menos 4 dígitos.');
+    }
+
+    let packToUse = this.defaultPack;
+    if (params.customPack) {
+      const check = validateClubPack(params.customPack);
+      if (!check.valid || !check.pack) {
+        throw new Error(`Pacote JSON inválido: ${check.errors.slice(0, 3).join(' ')}`);
+      }
+      packToUse = {
+        ...check.pack,
+        foreignClubs:
+          check.pack.foreignClubs !== undefined
+            ? check.pack.foreignClubs
+            : this.defaultPack.foreignClubs,
+      };
     }
 
     let code = generateRoomCode();
@@ -89,7 +115,7 @@ export class RoomManager {
     }
 
     const seed = params.seed ?? Math.floor(Math.random() * 1_000_000) + 1;
-    const world = createWorldFromPack(this.defaultPack, seed, 2026);
+    const world = createWorldFromPack(packToUse, seed, 2026);
     const managerId = `mgr-1-${Date.now()}`;
     const now = Date.now();
 
@@ -401,6 +427,127 @@ export class RoomManager {
         break;
       }
 
+      case 'club:upgrade_stadium': {
+        if (!manager.clubId || room.phase !== 'BETWEEN_ROUNDS') return;
+        const res = startStadiumUpgrade(
+          room.world,
+          manager.clubId,
+          msg.upgradeType,
+          msg.seatsToAdd,
+        );
+        if (!res.ok) {
+          return this.sendError(code, managerId, 'STADIUM_UPGRADE_FAILED', res.reason);
+        }
+        this.sendToast(
+          code,
+          managerId,
+          'success',
+          `Obra iniciada: ${res.description}!`,
+        );
+        await this.persistAndBroadcast(room);
+        break;
+      }
+
+      case 'club:sign_sponsor': {
+        if (!manager.clubId || room.phase !== 'BETWEEN_ROUNDS') return;
+        const res = signSponsorOffer(room.world, manager.clubId, msg.sponsorOfferId);
+        if (!res.ok) {
+          return this.sendError(code, managerId, 'SPONSOR_FAILED', res.reason);
+        }
+        this.sendToast(
+          code,
+          managerId,
+          'success',
+          `Patrocínio assinado com ${res.sponsorName}! Luvas creditadas no caixa.`,
+        );
+        await this.persistAndBroadcast(room);
+        break;
+      }
+
+      case 'club:cancel_sponsor': {
+        if (!manager.clubId || room.phase !== 'BETWEEN_ROUNDS') return;
+        const rng = createRng(
+          room.world.seed + room.world.seasonYear * 997 + room.world.currentRound * 37 + Date.now() % 997,
+        );
+        const res = cancelActiveSponsor(room.world, manager.clubId, rng);
+        if (!res.ok) {
+          return this.sendError(code, managerId, 'SPONSOR_CANCEL_FAILED', res.reason);
+        }
+        this.sendToast(
+          code,
+          managerId,
+          'info',
+          'Contrato de patrocínio rescindido. Novas propostas recebidas.',
+        );
+        await this.persistAndBroadcast(room);
+        break;
+      }
+
+      case 'club:upgrade_youth_academy': {
+        if (!manager.clubId || room.phase !== 'BETWEEN_ROUNDS') return;
+        const rng = createRng(
+          room.world.seed + room.world.seasonYear * 311 + room.world.currentRound * 19 + (Date.now() % 1000),
+        );
+        const res = upgradeYouthAcademy(room.world, manager.clubId, rng);
+        if (!res.ok) {
+          return this.sendError(code, managerId, 'YOUTH_UPGRADE_FAILED', res.reason);
+        }
+        this.sendToast(
+          code,
+          managerId,
+          'success',
+          `Categorias de base evoluídas para Nível ${res.newLevel} (${res.label})!`,
+        );
+        await this.persistAndBroadcast(room);
+        break;
+      }
+
+      case 'club:scout_youth': {
+        if (!manager.clubId || room.phase !== 'BETWEEN_ROUNDS') return;
+        const rng = createRng(
+          room.world.seed + room.world.seasonYear * 733 + room.world.currentRound * 53 + (Date.now() % 1000),
+        );
+        const res = scoutYouthProspects(room.world, manager.clubId, rng);
+        if (!res.ok) {
+          return this.sendError(code, managerId, 'YOUTH_SCOUT_FAILED', res.reason);
+        }
+        this.sendToast(
+          code,
+          managerId,
+          'success',
+          `Peneira concluída! ${res.added.length} nova(s) promessa(s) chegaram à base.`,
+        );
+        await this.persistAndBroadcast(room);
+        break;
+      }
+
+      case 'club:promote_youth': {
+        if (!manager.clubId || room.phase !== 'BETWEEN_ROUNDS') return;
+        const res = promoteYouthProspect(room.world, manager.clubId, msg.prospectId);
+        if (!res.ok) {
+          return this.sendError(code, managerId, 'YOUTH_PROMOTE_FAILED', res.reason);
+        }
+        this.sendToast(
+          code,
+          managerId,
+          'success',
+          `${res.player.name} (${res.player.position}, Força ${res.player.strength}) promovido ao profissional!`,
+        );
+        await this.persistAndBroadcast(room);
+        break;
+      }
+
+      case 'club:release_youth': {
+        if (!manager.clubId || room.phase !== 'BETWEEN_ROUNDS') return;
+        const res = releaseYouthProspect(room.world, manager.clubId, msg.prospectId);
+        if (!res.ok) {
+          return this.sendError(code, managerId, 'YOUTH_RELEASE_FAILED', res.reason);
+        }
+        this.sendToast(code, managerId, 'info', 'Jovem dispensado das categorias de base.');
+        await this.persistAndBroadcast(room);
+        break;
+      }
+
       case 'transfer:make_offer': {
         if (!manager.clubId || room.phase !== 'BETWEEN_ROUNDS') return;
         const res = submitTransferOffer(room.world, room.managers, {
@@ -408,18 +555,26 @@ export class RoomManager {
           playerId: msg.playerId,
           amount: msg.amount,
           offeredSalary: msg.offeredSalary,
+          offerType: msg.offerType,
+          loanRounds: msg.loanRounds,
+          wageSharePct: msg.wageSharePct,
         });
         if (!res.ok) {
           return this.sendError(code, managerId, 'OFFER_REJECTED', res.reason);
         }
 
+        const isLoan = (res.offer.offerType ?? 'BUY') === 'LOAN';
         this.sendToast(
           code,
           managerId,
           'success',
           res.offer.targetType === 'HUMAN_CLUB'
-            ? 'Proposta enviada ao clube do seu amigo!'
-            : 'Proposta registrada! Será avaliada na virada da rodada.',
+            ? isLoan
+              ? 'Proposta de empréstimo enviada ao clube do seu amigo!'
+              : 'Proposta enviada ao clube do seu amigo!'
+            : isLoan
+              ? 'Proposta de empréstimo registrada! Será avaliada na virada da rodada.'
+              : 'Proposta registrada! Será avaliada na virada da rodada.',
         );
 
         for (const uid of res.unreadyManagerIds) {
@@ -427,7 +582,9 @@ export class RoomManager {
             code,
             uid,
             'warning',
-            'Você recebeu uma proposta por um jogador seu! Seu "Pronto" foi desmarcado para você analisar.',
+            isLoan
+              ? 'Você recebeu uma proposta de empréstimo por um jogador seu! Seu "Pronto" foi desmarcado para você analisar.'
+              : 'Você recebeu uma proposta por um jogador seu! Seu "Pronto" foi desmarcado para você analisar.',
           );
         }
 
@@ -487,7 +644,36 @@ export class RoomManager {
         if (!manager.clubId || room.phase !== 'BETWEEN_ROUNDS') return;
         const player = room.world.players[msg.playerId];
         if (!player || player.clubId !== manager.clubId) return;
+        if (player.loan) {
+          return this.sendError(
+            code,
+            managerId,
+            'PLAYER_ON_LOAN',
+            'Jogadores emprestados não podem ser colocados à venda.',
+          );
+        }
         player.listedForSale = msg.listed;
+        await this.persistAndBroadcast(room);
+        break;
+      }
+
+      case 'transfer:return_loan': {
+        if (!manager.clubId || room.phase !== 'BETWEEN_ROUNDS') return;
+        const res = returnLoanPlayerEarly(
+          room.world,
+          room.managers,
+          msg.playerId,
+          manager.clubId,
+        );
+        if (!res.ok) {
+          return this.sendError(code, managerId, 'LOAN_RETURN_FAILED', res.reason);
+        }
+        this.sendToast(
+          code,
+          managerId,
+          'info',
+          `Jogador devolvido antecipadamente ao ${res.parentClubName}.`,
+        );
         await this.persistAndBroadcast(room);
         break;
       }
@@ -1094,6 +1280,10 @@ export class RoomManager {
       m.nationalTeamId ??= null;
       m.careerHistory ??= [];
     }
+    ensureWorldManagementInitialized(
+      room.world,
+      createRng(room.world.seed + room.world.seasonYear * 17 + room.world.currentRound),
+    );
     if (room.phase === 'MATCHDAY_LIVE') {
       room.live ??= null;
       if (room.live) {

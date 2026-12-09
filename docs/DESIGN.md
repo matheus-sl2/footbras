@@ -72,5 +72,5 @@ c:\FOOTBRAS
 ## 6. Roadmap dos Marcos
 
 1. **Marco 1 (Concluído):** Monorepo, motor de Séries A/B/C/D + Copa do Brasil, multiplayer em tempo real, conflitos C1–C5/C7–C8 e auto-save SQLite/Postgres.
-2. **Marco 2 (Atual):** Temporada unificada de 75 rodadas (Estaduais/Regionais, Séries A–D, Copa do Brasil, Libertadores com 32 clubes, Sul-Americana com 16 clubes e Copa América com 8 Seleções), 32 clubes sul-americanos, demissões automáticas, propostas de carreira, gestão completa de Seleção e Conflito C6.
-3. **Marco 3:** Reforma/expansão de estádio, contratos de patrocínio, categorias de base interativas, empréstimos e Editor/Importador de pacotes JSON direto na interface.
+2. **Marco 2 (Concluído):** Temporada unificada de 75 rodadas (Estaduais/Regionais, Séries A–D, Copa do Brasil, Libertadores com 32 clubes, Sul-Americana com 16 clubes e Copa América com 8 Seleções), clubes estrangeiros com elencos reais, demissões automáticas, propostas de carreira, gestão completa de Seleção e Conflito C6.
+3. **Marco 3 (Concluído):** Reforma/expansão de estádio com obras por rodada e projeção dinâmica de ingresso, contratos de patrocínio (luvas, fixo por rodada, bônus por vitória e rescisão), categorias de base interativas (evolução do CT, peneiras, promoção e dispensa), empréstimos com divisão salarial, vencimento automático e devolução antecipada, além do Editor/Importador de pacotes JSON direto no navegador.
