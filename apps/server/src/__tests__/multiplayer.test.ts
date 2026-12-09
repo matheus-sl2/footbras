@@ -17,6 +17,26 @@ class TestWsClient {
       const msg = JSON.parse(data.toString()) as ServerMessage;
       if (msg.type === 'state:sync') {
         this.states.push(msg.state);
+      } else if (msg.type === 'state:patch' && this.latest) {
+        const prev = this.latest;
+        const p = msg.patch;
+        this.states.push({
+          ...prev,
+          ...(p.phase !== undefined ? { phase: p.phase } : {}),
+          ...(p.managers ? { managers: p.managers } : {}),
+          ...(p.live !== undefined ? { live: p.live } : {}),
+          world: {
+            ...prev.world,
+            ...(p.clubs ? { clubs: { ...prev.world.clubs, ...p.clubs } } : {}),
+            ...(p.nationalTeams
+              ? { nationalTeams: { ...prev.world.nationalTeams, ...p.nationalTeams } }
+              : {}),
+            ...(p.players ? { players: { ...prev.world.players, ...p.players } } : {}),
+            ...(p.offers ? { offers: p.offers } : {}),
+            ...(p.jobOffers ? { jobOffers: p.jobOffers } : {}),
+            ...(p.news ? { news: p.news } : {}),
+          },
+        });
       } else if (msg.type === 'live:tick' && this.latest) {
         this.states.push({ ...this.latest, live: msg.live });
       } else if (msg.type === 'error') {

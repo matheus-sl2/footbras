@@ -1,4 +1,4 @@
-import { Check, Copy, Flag, LogOut, ShieldAlert, Users, Wifi, WifiOff } from 'lucide-react';
+import { Check, Copy, Flag, LogOut, ShieldAlert, Users, Wifi, WifiOff, X } from 'lucide-react';
 import { useState } from 'react';
 import type { ClientRoomState, ClientMessage } from '@footbras/shared';
 import { formatCurrency, getContrastTextColor } from '../lib/format';
@@ -127,14 +127,28 @@ export function TopBar({ room, wsStatus, onSend, onLeave }: TopBarProps) {
                 onClick={() =>
                   onSend({ type: 'round:toggle_ready', ready: !viewer.ready })
                 }
-                className={`inline-flex min-h-[44px] items-center gap-2 rounded-xl px-4 py-2 text-sm font-black shadow-md transition cursor-pointer focus-visible:outline-2 focus-visible:outline-white ${
+                title={
                   viewer.ready
-                    ? 'bg-emerald-500 text-slate-950 hover:bg-emerald-400'
-                    : 'bg-amber-400 text-slate-950 hover:bg-amber-300'
+                    ? 'Você já está pronto! Clique para cancelar.'
+                    : 'Marcar que você está pronto para iniciar a rodada'
+                }
+                className={`inline-flex min-h-[44px] items-center gap-2 rounded-xl px-4 py-2 text-sm font-black shadow-md transition active:scale-95 cursor-pointer focus-visible:outline-2 focus-visible:outline-white ${
+                  viewer.ready
+                    ? 'bg-rose-600 text-white hover:bg-rose-500 ring-2 ring-rose-300/60'
+                    : 'bg-emerald-500 text-slate-950 hover:bg-emerald-400'
                 }`}
               >
-                <Check className="h-4 w-4" />
-                {viewer.ready ? 'Pronto (Aguardando)' : 'PRONTO PARA JOGAR'}
+                {viewer.ready ? (
+                  <>
+                    <span>Não Pronto</span>
+                    <X className="h-4 w-4 stroke-[3]" />
+                  </>
+                ) : (
+                  <>
+                    <Check className="h-4 w-4 stroke-[3]" />
+                    <span>PRONTO PARA JOGAR</span>
+                  </>
+                )}
               </button>
             )}
 

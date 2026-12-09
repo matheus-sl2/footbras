@@ -1,6 +1,10 @@
 import { Briefcase, Building2, ShoppingBag, Trophy, Users } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import type { ClientMessage, ClientRoomState } from '@footbras/shared';
+import type {
+  ClientMessage,
+  ClientRoomState,
+  ClientStatePatch,
+} from '@footbras/shared';
 import { TopBar } from './components/TopBar';
 import {
   clearSavedSession,
@@ -24,6 +28,46 @@ interface ToastMessage {
   id: number;
   level: 'info' | 'success' | 'warning' | 'error';
   text: string;
+}
+
+function applyStatePatch(
+  prev: ClientRoomState,
+  patch: ClientStatePatch,
+): ClientRoomState {
+  const nextWorld =
+    patch.clubs ||
+    patch.nationalTeams ||
+    patch.players ||
+    patch.offers ||
+    patch.jobOffers ||
+    patch.news
+      ? {
+          ...prev.world,
+          ...(patch.clubs ? { clubs: { ...prev.world.clubs, ...patch.clubs } } : {}),
+          ...(patch.nationalTeams
+            ? {
+                nationalTeams: {
+                  ...prev.world.nationalTeams,
+                  ...patch.nationalTeams,
+                },
+              }
+            : {}),
+          ...(patch.players
+            ? { players: { ...prev.world.players, ...patch.players } }
+            : {}),
+          ...(patch.offers ? { offers: patch.offers } : {}),
+          ...(patch.jobOffers ? { jobOffers: patch.jobOffers } : {}),
+          ...(patch.news ? { news: patch.news } : {}),
+        }
+      : prev.world;
+
+  return {
+    ...prev,
+    ...(patch.phase !== undefined ? { phase: patch.phase } : {}),
+    ...(patch.managers ? { managers: patch.managers } : {}),
+    ...(patch.live !== undefined ? { live: patch.live } : {}),
+    world: nextWorld,
+  };
 }
 
 export function App() {
@@ -54,6 +98,8 @@ export function App() {
       onMessage: (msg) => {
         if (msg.type === 'state:sync') {
           setRoom(msg.state);
+        } else if (msg.type === 'state:patch') {
+          setRoom((prev) => (prev ? applyStatePatch(prev, msg.patch) : prev));
         } else if (msg.type === 'live:tick') {
           setRoom((prev) => (prev ? { ...prev, live: msg.live } : prev));
         } else if (msg.type === 'error') {
@@ -85,6 +131,63 @@ export function App() {
   };
 
   const handleSend = (msg: ClientMessage) => {
+    // Instant optimistic UI updates for zero-lag button feel
+    if (msg.type === 'round:toggle_ready') {
+      setRoom((prev) => {
+        if (!prev) return prev;
+        const me = prev.managers[prev.viewerManagerId];
+        if (!me) return prev;
+        return {
+          ...prev,
+          managers: {
+            ...prev.managers,
+            [me.id]: { ...me, ready: msg.ready },
+          },
+        };
+      });
+    } else if (msg.type === 'club:update_lineup') {
+      setRoom((prev) => {
+        if (!prev) return prev;
+        const me = prev.managers[prev.viewerManagerId];
+        const club = me?.clubId ? prev.world.clubs[me.clubId] : undefined;
+        if (!me || !club) return prev;
+        return {
+          ...prev,
+          managers: {
+            ...prev.managers,
+            [me.id]: { ...me, ready: false },
+          },
+          world: {
+            ...prev.world,
+            clubs: {
+              ...prev.world.clubs,
+              [club.id]: {
+                ...club,
+                lineup: [...msg.lineup],
+                bench: [...msg.bench],
+              },
+            },
+          },
+        };
+      });
+    } else if (msg.type === 'lobby:select_club') {
+      setRoom((prev) => {
+        if (!prev || prev.phase !== 'LOBBY') return prev;
+        const me = prev.managers[prev.viewerManagerId];
+        if (!me) return prev;
+        const taken = Object.values(prev.managers).some(
+          (m) => m.id !== me.id && m.clubId === msg.clubId,
+        );
+        if (taken) return prev;
+        return {
+          ...prev,
+          managers: {
+            ...prev.managers,
+            [me.id]: { ...me, clubId: msg.clubId },
+          },
+        };
+      });
+    }
     wsRef.current?.send(msg);
   };
 

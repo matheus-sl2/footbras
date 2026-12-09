@@ -2,6 +2,7 @@ import type { WebSocket } from 'ws';
 import type {
   ClientMessage,
   ClientRoomState,
+  ClientStatePatch,
   ClubPackData,
   JobOffer,
   Manager,
@@ -283,7 +284,22 @@ export class RoomManager {
       this.restartLiveTimer(room);
     }
 
-    this.broadcastRoomState(room);
+    // Full sync ONLY to the connecting socket; lightweight patch to other peers already in the room!
+    this.sendToSocket(ws, {
+      type: 'state:sync',
+      state: this.buildClientRoomState(room, manager.id),
+    });
+    for (const [peerId, peerWs] of roomSockets.entries()) {
+      if (peerId !== manager.id && peerWs.readyState === 1) {
+        this.sendToSocket(peerWs, {
+          type: 'state:patch',
+          patch: {
+            managers: this.buildPublicManagers(room),
+            ...(room.live ? { live: room.live } : {}),
+          },
+        });
+      }
+    }
     return session;
   }
 
@@ -296,7 +312,7 @@ export class RoomManager {
     const room = this.rooms.get(code);
     if (room && room.managers[managerId]) {
       room.managers[managerId]!.connected = false;
-      this.broadcastRoomState(room);
+      this.broadcastPatch(room, { managers: true });
     }
   }
 
@@ -337,7 +353,7 @@ export class RoomManager {
           );
         }
         manager.clubId = msg.clubId;
-        await this.persistAndBroadcast(room);
+        this.patchAndScheduleSave(room, { managers: true });
         break;
       }
 
@@ -369,7 +385,7 @@ export class RoomManager {
             }
           }
         }
-        await this.persistAndBroadcast(room);
+        this.patchAndScheduleSave(room, { phase: true, managers: true });
         break;
       }
 
@@ -389,7 +405,7 @@ export class RoomManager {
         club.lineup = [...msg.lineup];
         club.bench = [...msg.bench];
         manager.ready = false;
-        this.broadcastAndScheduleSave(room);
+        this.patchAndScheduleSave(room, { clubIds: [club.id], managers: true });
         break;
       }
 
@@ -400,7 +416,7 @@ export class RoomManager {
         const picked = autoPickLineup(club, room.world.players);
         club.lineup = picked.lineup;
         club.bench = picked.bench;
-        this.broadcastAndScheduleSave(room);
+        this.patchAndScheduleSave(room, { clubIds: [club.id] });
         break;
       }
 
@@ -415,7 +431,7 @@ export class RoomManager {
           club.lineup = picked.lineup;
           club.bench = picked.bench;
         }
-        this.broadcastAndScheduleSave(room);
+        this.patchAndScheduleSave(room, { clubIds: [club.id] });
         break;
       }
 
@@ -424,7 +440,7 @@ export class RoomManager {
         const club = room.world.clubs[manager.clubId];
         if (!club) return;
         club.ticketPrice = Math.max(10, Math.min(300, Math.round(msg.ticketPrice)));
-        this.broadcastAndScheduleSave(room);
+        this.patchAndScheduleSave(room, { clubIds: [club.id] });
         break;
       }
 
@@ -445,7 +461,7 @@ export class RoomManager {
           'success',
           `Obra iniciada: ${res.description}!`,
         );
-        await this.persistAndBroadcast(room);
+        this.patchAndScheduleSave(room, { clubIds: [manager.clubId], news: true });
         break;
       }
 
@@ -461,7 +477,7 @@ export class RoomManager {
           'success',
           `Patrocínio assinado com ${res.sponsorName}! Luvas creditadas no caixa.`,
         );
-        await this.persistAndBroadcast(room);
+        this.patchAndScheduleSave(room, { clubIds: [manager.clubId], news: true });
         break;
       }
 
@@ -480,7 +496,7 @@ export class RoomManager {
           'info',
           'Contrato de patrocínio rescindido. Novas propostas recebidas.',
         );
-        await this.persistAndBroadcast(room);
+        this.patchAndScheduleSave(room, { clubIds: [manager.clubId], news: true });
         break;
       }
 
@@ -499,7 +515,7 @@ export class RoomManager {
           'success',
           `Categorias de base evoluídas para Nível ${res.newLevel} (${res.label})!`,
         );
-        await this.persistAndBroadcast(room);
+        this.patchAndScheduleSave(room, { clubIds: [manager.clubId], news: true });
         break;
       }
 
@@ -518,7 +534,7 @@ export class RoomManager {
           'success',
           `Peneira concluída! ${res.added.length} nova(s) promessa(s) chegaram à base.`,
         );
-        await this.persistAndBroadcast(room);
+        this.patchAndScheduleSave(room, { clubIds: [manager.clubId] });
         break;
       }
 
@@ -534,7 +550,11 @@ export class RoomManager {
           'success',
           `${res.player.name} (${res.player.position}, Força ${res.player.strength}) promovido ao profissional!`,
         );
-        await this.persistAndBroadcast(room);
+        this.patchAndScheduleSave(room, {
+          clubIds: [manager.clubId],
+          playerIds: [res.player.id],
+          news: true,
+        });
         break;
       }
 
@@ -545,7 +565,7 @@ export class RoomManager {
           return this.sendError(code, managerId, 'YOUTH_RELEASE_FAILED', res.reason);
         }
         this.sendToast(code, managerId, 'info', 'Jovem dispensado das categorias de base.');
-        await this.persistAndBroadcast(room);
+        this.patchAndScheduleSave(room, { clubIds: [manager.clubId] });
         break;
       }
 
@@ -589,7 +609,11 @@ export class RoomManager {
           );
         }
 
-        await this.persistAndBroadcast(room);
+        this.patchAndScheduleSave(room, {
+          clubIds: [manager.clubId],
+          offers: true,
+          managers: res.unreadyManagerIds.length > 0,
+        });
         break;
       }
 
@@ -600,12 +624,13 @@ export class RoomManager {
           return this.sendError(code, managerId, 'CANCEL_FAILED', res.reason);
         }
         this.sendToast(code, managerId, 'info', 'Proposta cancelada e saldo liberado.');
-        await this.persistAndBroadcast(room);
+        this.patchAndScheduleSave(room, { clubIds: [manager.clubId], offers: true });
         break;
       }
 
       case 'transfer:respond_offer': {
         if (!manager.clubId || room.phase !== 'BETWEEN_ROUNDS') return;
+        const targetOffer = room.world.offers[msg.offerId];
         const res = respondHumanTransferOffer(
           room.world,
           room.managers,
@@ -616,7 +641,10 @@ export class RoomManager {
         if (!res.ok) {
           return this.sendError(code, managerId, 'RESPOND_FAILED', res.reason);
         }
+        const affectedClubs = new Set<string>([manager.clubId]);
+        if (targetOffer) affectedClubs.add(targetOffer.fromClubId);
         for (const cancelled of res.cancelledCompetingOffers) {
+          affectedClubs.add(cancelled.fromClubId);
           const otherMgr = Object.values(room.managers).find(
             (m) => m.clubId === cancelled.fromClubId,
           );
@@ -637,7 +665,13 @@ export class RoomManager {
             'Você vendeu um titular! Seu "Pronto" foi desmarcado para ajustar a escalação.',
           );
         }
-        await this.persistAndBroadcast(room);
+        this.patchAndScheduleSave(room, {
+          clubIds: [...affectedClubs],
+          playerIds: targetOffer ? [targetOffer.playerId] : [],
+          offers: true,
+          managers: res.unreadyManagerIds.length > 0,
+          news: true,
+        });
         break;
       }
 
@@ -654,12 +688,13 @@ export class RoomManager {
           );
         }
         player.listedForSale = msg.listed;
-        await this.persistAndBroadcast(room);
+        this.patchAndScheduleSave(room, { playerIds: [player.id] });
         break;
       }
 
       case 'transfer:return_loan': {
         if (!manager.clubId || room.phase !== 'BETWEEN_ROUNDS') return;
+        const parentClubId = room.world.players[msg.playerId]?.loan?.parentClubId;
         const res = returnLoanPlayerEarly(
           room.world,
           room.managers,
@@ -675,7 +710,12 @@ export class RoomManager {
           'info',
           `Jogador devolvido antecipadamente ao ${res.parentClubName}.`,
         );
-        await this.persistAndBroadcast(room);
+        this.patchAndScheduleSave(room, {
+          clubIds: parentClubId ? [manager.clubId, parentClubId] : [manager.clubId],
+          playerIds: [msg.playerId],
+          managers: true,
+          news: true,
+        });
         break;
       }
 
@@ -701,18 +741,28 @@ export class RoomManager {
               : 'info',
           res.message,
         );
-        await this.persistAndBroadcast(room);
+        this.patchAndScheduleSave(room, {
+          managers: true,
+          jobOffers: true,
+          nationalTeamIds: Object.keys(room.world.nationalTeams),
+          news: true,
+        });
         break;
       }
 
       case 'career:resign_national_team': {
         if (room.phase !== 'BETWEEN_ROUNDS') return;
+        const oldNtId = manager.nationalTeamId;
         const res = resignNationalTeam(room.world, manager);
         if (!res.ok) {
           return this.sendError(code, managerId, 'RESIGN_FAILED', res.reason);
         }
         this.sendToast(code, managerId, 'info', 'Você deixou o comando da Seleção.');
-        await this.persistAndBroadcast(room);
+        this.patchAndScheduleSave(room, {
+          managers: true,
+          nationalTeamIds: oldNtId ? [oldNtId] : [],
+          news: true,
+        });
         break;
       }
 
@@ -722,7 +772,7 @@ export class RoomManager {
         if (!nt) return;
         autoCallUpNationalTeam(nt, room.world.players);
         this.sendToast(code, managerId, 'success', 'Convocação automática atualizada!');
-        await this.persistAndBroadcast(room);
+        this.patchAndScheduleSave(room, { nationalTeamIds: [nt.id] });
         break;
       }
 
@@ -739,7 +789,7 @@ export class RoomManager {
         if (!nt.lineup.every((id) => squadSet.has(id))) {
           autoCallUpNationalTeam(nt, room.world.players);
         }
-        await this.persistAndBroadcast(room);
+        this.patchAndScheduleSave(room, { nationalTeamIds: [nt.id] });
         break;
       }
 
@@ -758,7 +808,7 @@ export class RoomManager {
         }
         nt.lineup = [...msg.lineup];
         nt.bench = [...msg.bench];
-        this.broadcastAndScheduleSave(room);
+        this.patchAndScheduleSave(room, { nationalTeamIds: [nt.id] });
         break;
       }
 
@@ -773,7 +823,7 @@ export class RoomManager {
           nt.lineup = picked.lineup;
           nt.bench = picked.bench;
         }
-        this.broadcastAndScheduleSave(room);
+        this.patchAndScheduleSave(room, { nationalTeamIds: [nt.id] });
         break;
       }
 
@@ -783,7 +833,7 @@ export class RoomManager {
         if (this.areAllActiveManagersReady(room)) {
           await this.startLiveMatchday(room);
         } else {
-          await this.persistAndBroadcast(room);
+          this.patchAndScheduleSave(room, { managers: true });
         }
         break;
       }
@@ -934,7 +984,7 @@ export class RoomManager {
           room.live.effectiveSpeed = this.computeEffectiveSpeed(room);
           this.restartLiveTimer(room);
         }
-        this.broadcastRoomState(room);
+        this.broadcastPatch(room, { managers: true, live: Boolean(room.live) });
         break;
       }
 
@@ -1107,7 +1157,7 @@ export class RoomManager {
           for (const m of Object.values(room.managers)) {
             m.ready = false;
           }
-          await this.persistAndBroadcast(room);
+          this.patchAndScheduleSave(room, { phase: true, live: true, managers: true });
         } else {
           this.sendToast(
             code,
@@ -1187,7 +1237,7 @@ export class RoomManager {
       m.ready = false;
     }
 
-    await this.persistAndBroadcast(room);
+    this.patchAndScheduleSave(room, { phase: true, live: true, managers: true });
     this.restartLiveTimer(room);
   }
 
@@ -1341,10 +1391,8 @@ export class RoomManager {
     return loaded;
   }
 
-  private broadcastAndScheduleSave(room: RoomState): void {
+  private scheduleSave(room: RoomState): void {
     room.updatedAt = Date.now();
-    this.broadcastRoomState(room);
-
     const existing = this.saveTimers.get(room.code);
     if (existing) clearTimeout(existing);
 
@@ -1354,30 +1402,42 @@ export class RoomManager {
       if (current) {
         void this.repo.save(current);
       }
-    }, 350);
+    }, 400);
     this.saveTimers.set(room.code, timer);
   }
 
-  private async persistAndBroadcast(room: RoomState): Promise<void> {
-    const existing = this.saveTimers.get(room.code);
-    if (existing) {
-      clearTimeout(existing);
-      this.saveTimers.delete(room.code);
-    }
-    room.updatedAt = Date.now();
-    await this.repo.save(room);
-    this.broadcastRoomState(room);
+  private patchAndScheduleSave(
+    room: RoomState,
+    opts: {
+      phase?: boolean;
+      managers?: boolean;
+      clubIds?: string[];
+      nationalTeamIds?: string[];
+      playerIds?: string[];
+      offers?: boolean;
+      jobOffers?: boolean;
+      news?: boolean;
+      live?: boolean;
+    },
+  ): void {
+    this.broadcastPatch(room, opts);
+    this.scheduleSave(room);
   }
 
-  buildClientRoomState(room: RoomState, viewerManagerId: string): ClientRoomState {
-    const viewerClubId = room.managers[viewerManagerId]?.clubId ?? null;
+  private buildPublicManagers(room: RoomState): Record<string, PublicManager> {
     const publicManagers: Record<string, PublicManager> = {};
     for (const [id, m] of Object.entries(room.managers)) {
       const { pinHash: _pin, ...rest } = m;
       publicManagers[id] = rest;
     }
+    return publicManagers;
+  }
 
-    // Conflict C1 privacy: hide pending AI/FREE_AGENT offers made by other managers
+  private buildVisibleOffers(
+    room: RoomState,
+    viewerManagerId: string,
+  ): Record<string, TransferOffer> {
+    const viewerClubId = room.managers[viewerManagerId]?.clubId ?? null;
     const visibleOffers: Record<string, TransferOffer> = {};
     for (const [id, offer] of Object.entries(room.world.offers)) {
       const isOwn = viewerClubId && offer.fromClubId === viewerClubId;
@@ -1390,14 +1450,105 @@ export class RoomManager {
         visibleOffers[id] = offer;
       }
     }
+    return visibleOffers;
+  }
 
-    // Conflict C6 privacy: show only the viewer's own job offers
+  private buildVisibleJobOffers(
+    room: RoomState,
+    viewerManagerId: string,
+  ): Record<string, JobOffer> {
     const visibleJobOffers: Record<string, JobOffer> = {};
     for (const [id, jo] of Object.entries(room.world.jobOffers ?? {})) {
       if (jo.managerId === viewerManagerId) {
         visibleJobOffers[id] = jo;
       }
     }
+    return visibleJobOffers;
+  }
+
+  private broadcastPatch(
+    room: RoomState,
+    opts: {
+      phase?: boolean;
+      managers?: boolean;
+      clubIds?: string[];
+      nationalTeamIds?: string[];
+      playerIds?: string[];
+      offers?: boolean;
+      jobOffers?: boolean;
+      news?: boolean;
+      live?: boolean;
+    },
+  ): void {
+    const roomSockets = this.sockets.get(room.code);
+    if (!roomSockets || roomSockets.size === 0) return;
+
+    const basePatch: ClientStatePatch = {};
+    if (opts.phase) basePatch.phase = room.phase;
+    if (opts.managers) basePatch.managers = this.buildPublicManagers(room);
+    if (opts.clubIds && opts.clubIds.length > 0) {
+      basePatch.clubs = {};
+      for (const cid of opts.clubIds) {
+        const c = room.world.clubs[cid];
+        if (c) basePatch.clubs[cid] = c;
+      }
+    }
+    if (opts.nationalTeamIds && opts.nationalTeamIds.length > 0) {
+      basePatch.nationalTeams = {};
+      for (const nid of opts.nationalTeamIds) {
+        const nt = room.world.nationalTeams?.[nid];
+        if (nt) basePatch.nationalTeams[nid] = nt;
+      }
+    }
+    if (opts.playerIds && opts.playerIds.length > 0) {
+      basePatch.players = {};
+      for (const pid of opts.playerIds) {
+        const p = room.world.players[pid];
+        if (p) basePatch.players[pid] = p;
+      }
+    }
+    if (opts.news) basePatch.news = room.world.news;
+    if (opts.live) basePatch.live = room.live;
+
+    const needsPerViewerFilter = Boolean(opts.offers || opts.jobOffers);
+    if (!needsPerViewerFilter) {
+      const payload = JSON.stringify({
+        type: 'state:patch',
+        patch: basePatch,
+      } satisfies ServerMessage);
+      for (const ws of roomSockets.values()) {
+        if (ws.readyState === 1) {
+          ws.send(payload);
+        }
+      }
+      return;
+    }
+
+    for (const [mgrId, ws] of roomSockets.entries()) {
+      if (ws.readyState !== 1) continue;
+      const patch: ClientStatePatch = { ...basePatch };
+      if (opts.offers) patch.offers = this.buildVisibleOffers(room, mgrId);
+      if (opts.jobOffers) patch.jobOffers = this.buildVisibleJobOffers(room, mgrId);
+      this.sendToSocket(ws, { type: 'state:patch', patch });
+    }
+  }
+
+  private async persistAndBroadcast(room: RoomState): Promise<void> {
+    const existing = this.saveTimers.get(room.code);
+    if (existing) {
+      clearTimeout(existing);
+      this.saveTimers.delete(room.code);
+    }
+    room.updatedAt = Date.now();
+    // Broadcast immediately so UI updates without waiting on remote Postgres write!
+    this.broadcastRoomState(room);
+    await this.repo.save(room);
+  }
+
+  buildClientRoomState(room: RoomState, viewerManagerId: string): ClientRoomState {
+    const publicManagers = this.buildPublicManagers(room);
+    const visibleOffers = this.buildVisibleOffers(room, viewerManagerId);
+    const visibleJobOffers = this.buildVisibleJobOffers(room, viewerManagerId);
 
     return {
       code: room.code,

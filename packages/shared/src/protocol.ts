@@ -1,10 +1,30 @@
 import type {
   ClientRoomState,
+  Club,
   ClubTactics,
+  JobOffer,
   LiveSessionState,
   MatchSpeed,
+  NationalTeam,
+  NewsItem,
   OfferType,
+  Player,
+  PublicManager,
+  RoomPhase,
+  TransferOffer,
 } from './types.js';
+
+export interface ClientStatePatch {
+  phase?: RoomPhase;
+  managers?: Record<string, PublicManager>;
+  clubs?: Record<string, Club>;
+  nationalTeams?: Record<string, NationalTeam>;
+  players?: Record<string, Player>;
+  offers?: Record<string, TransferOffer>;
+  jobOffers?: Record<string, JobOffer>;
+  news?: NewsItem[];
+  live?: LiveSessionState | null;
+}
 
 export type ClientMessage =
   | { type: 'ping' }
@@ -76,6 +96,7 @@ export type ClientMessage =
 export type ServerMessage =
   | { type: 'pong' }
   | { type: 'state:sync'; state: ClientRoomState }
+  | { type: 'state:patch'; patch: ClientStatePatch }
   | { type: 'live:tick'; live: LiveSessionState }
   | { type: 'error'; code: string; message: string }
   | {

@@ -75,7 +75,7 @@ export async function createFootbrasServer(options: CreateServerOptions = {}) {
   const app = Fastify({ logger: false, bodyLimit: 8 * 1024 * 1024 });
   await app.register(cors, { origin: true });
   await app.register(websocket, {
-    options: { maxPayload: 10 * 1024 * 1024 },
+    options: { maxPayload: 10 * 1024 * 1024, perMessageDeflate: true },
   });
 
   app.get('/health', async () => ({ ok: true, service: 'footbras-server' }));
