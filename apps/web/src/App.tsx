@@ -5,6 +5,7 @@ import type {
   ClientRoomState,
   ClientStatePatch,
 } from '@footbras/shared';
+import { MusicPlayerWidget } from './components/MusicPlayerWidget';
 import { TopBar } from './components/TopBar';
 import {
   clearSavedSession,
@@ -223,115 +224,115 @@ export function App() {
     setWsStatus('disconnected');
   };
 
-  if (!session || !room) {
-    return (
-      <>
+  const viewer = room ? room.managers[room.viewerManagerId] : undefined;
+  const pendingHumanOffersCount =
+    room && viewer?.clubId
+      ? Object.values(room.world.offers).filter(
+          (o) =>
+            o.toClubId === viewer.clubId &&
+            o.targetType === 'HUMAN_CLUB' &&
+            o.status === 'PENDING',
+        ).length
+      : 0;
+
+  const pendingJobOffersCount =
+    room && viewer
+      ? Object.values(room.world.jobOffers ?? {}).filter(
+          (jo) => jo.managerId === viewer.id && jo.status === 'PENDING',
+        ).length
+      : 0;
+
+  return (
+    <>
+      {!session || !room ? (
         <HomeScreen
           savedSession={savedSession}
           onResumeSession={(s) => setSession(s)}
           onAuthenticated={handleAuthenticated}
         />
-        <ToastStack toasts={toasts} />
-      </>
-    );
-  }
+      ) : (
+        <div className="min-h-screen bg-slate-950 text-slate-100 pb-20">
+          <TopBar
+            room={room}
+            wsStatus={wsStatus}
+            onSend={handleSend}
+            onLeave={handleLeave}
+          />
 
-  const viewer = room.managers[room.viewerManagerId];
-  const pendingHumanOffersCount = viewer?.clubId
-    ? Object.values(room.world.offers).filter(
-        (o) =>
-          o.toClubId === viewer.clubId &&
-          o.targetType === 'HUMAN_CLUB' &&
-          o.status === 'PENDING',
-      ).length
-    : 0;
+          {room.phase === 'LOBBY' && <LobbyScreen room={room} onSend={handleSend} />}
 
-  const pendingJobOffersCount = viewer
-    ? Object.values(room.world.jobOffers ?? {}).filter(
-        (jo) => jo.managerId === viewer.id && jo.status === 'PENDING',
-      ).length
-    : 0;
-
-  return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 pb-12">
-      <TopBar
-        room={room}
-        wsStatus={wsStatus}
-        onSend={handleSend}
-        onLeave={handleLeave}
-      />
-
-      {room.phase === 'LOBBY' && <LobbyScreen room={room} onSend={handleSend} />}
-
-      {(room.phase === 'MATCHDAY_LIVE' || room.phase === 'POST_MATCH') && (
-        <LiveMatchScreen room={room} onSend={handleSend} />
-      )}
-
-      {room.phase === 'BETWEEN_ROUNDS' && (
-        <main className="mx-auto max-w-7xl px-4 py-5 space-y-5">
-          {!viewer?.clubId && (
-            <div className="rounded-xl border border-amber-400/50 bg-amber-950/40 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs font-bold text-amber-200">
-              <span>
-                Você está sem clube! Veja as propostas disponíveis na aba Carreira &amp; Seleção.
-              </span>
-              <button
-                type="button"
-                onClick={() => setActiveTab('CAREER')}
-                className="rounded-lg bg-amber-400 px-3 py-1.5 font-black text-slate-950 hover:bg-amber-300 cursor-pointer"
-              >
-                Ver Propostas
-              </button>
-            </div>
+          {(room.phase === 'MATCHDAY_LIVE' || room.phase === 'POST_MATCH') && (
+            <LiveMatchScreen room={room} onSend={handleSend} />
           )}
 
-          <nav
-            aria-label="Navegação do clube"
-            className="flex flex-wrap gap-2 border-b border-slate-800 pb-3"
-          >
-            <TabButton
-              active={activeTab === 'SQUAD'}
-              onClick={() => setActiveTab('SQUAD')}
-              icon={<Users className="h-4 w-4" />}
-              label="Elenco & Tática"
-            />
-            <TabButton
-              active={activeTab === 'MARKET'}
-              onClick={() => setActiveTab('MARKET')}
-              icon={<ShoppingBag className="h-4 w-4" />}
-              label="Mercado"
-              badge={pendingHumanOffersCount}
-            />
-            <TabButton
-              active={activeTab === 'COMPETITIONS'}
-              onClick={() => setActiveTab('COMPETITIONS')}
-              icon={<Trophy className="h-4 w-4" />}
-              label="Competições"
-            />
-            <TabButton
-              active={activeTab === 'CAREER'}
-              onClick={() => setActiveTab('CAREER')}
-              icon={<Briefcase className="h-4 w-4" />}
-              label="Carreira & Seleção"
-              badge={pendingJobOffersCount}
-            />
-            <TabButton
-              active={activeTab === 'CLUB'}
-              onClick={() => setActiveTab('CLUB')}
-              icon={<Building2 className="h-4 w-4" />}
-              label="Clube & Notícias"
-            />
-          </nav>
+          {room.phase === 'BETWEEN_ROUNDS' && (
+            <main className="mx-auto max-w-7xl px-4 py-5 space-y-5">
+              {!viewer?.clubId && (
+                <div className="rounded-xl border border-amber-400/50 bg-amber-950/40 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs font-bold text-amber-200">
+                  <span>
+                    Você está sem clube! Veja as propostas disponíveis na aba Carreira &amp; Seleção.
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('CAREER')}
+                    className="rounded-lg bg-amber-400 px-3 py-1.5 font-black text-slate-950 hover:bg-amber-300 cursor-pointer"
+                  >
+                    Ver Propostas
+                  </button>
+                </div>
+              )}
 
-          {activeTab === 'SQUAD' && <SquadTab room={room} onSend={handleSend} />}
-          {activeTab === 'MARKET' && <MarketTab room={room} onSend={handleSend} />}
-          {activeTab === 'COMPETITIONS' && <CompetitionsTab room={room} />}
-          {activeTab === 'CAREER' && <CareerTab room={room} onSend={handleSend} />}
-          {activeTab === 'CLUB' && <ClubTab room={room} onSend={handleSend} />}
-        </main>
+              <nav
+                aria-label="Navegação do clube"
+                className="flex flex-wrap gap-2 border-b border-slate-800 pb-3"
+              >
+                <TabButton
+                  active={activeTab === 'SQUAD'}
+                  onClick={() => setActiveTab('SQUAD')}
+                  icon={<Users className="h-4 w-4" />}
+                  label="Elenco & Tática"
+                />
+                <TabButton
+                  active={activeTab === 'MARKET'}
+                  onClick={() => setActiveTab('MARKET')}
+                  icon={<ShoppingBag className="h-4 w-4" />}
+                  label="Mercado"
+                  badge={pendingHumanOffersCount}
+                />
+                <TabButton
+                  active={activeTab === 'COMPETITIONS'}
+                  onClick={() => setActiveTab('COMPETITIONS')}
+                  icon={<Trophy className="h-4 w-4" />}
+                  label="Competições"
+                />
+                <TabButton
+                  active={activeTab === 'CAREER'}
+                  onClick={() => setActiveTab('CAREER')}
+                  icon={<Briefcase className="h-4 w-4" />}
+                  label="Carreira & Seleção"
+                  badge={pendingJobOffersCount}
+                />
+                <TabButton
+                  active={activeTab === 'CLUB'}
+                  onClick={() => setActiveTab('CLUB')}
+                  icon={<Building2 className="h-4 w-4" />}
+                  label="Clube & Notícias"
+                />
+              </nav>
+
+              {activeTab === 'SQUAD' && <SquadTab room={room} onSend={handleSend} />}
+              {activeTab === 'MARKET' && <MarketTab room={room} onSend={handleSend} />}
+              {activeTab === 'COMPETITIONS' && <CompetitionsTab room={room} />}
+              {activeTab === 'CAREER' && <CareerTab room={room} onSend={handleSend} />}
+              {activeTab === 'CLUB' && <ClubTab room={room} onSend={handleSend} />}
+            </main>
+          )}
+        </div>
       )}
 
       <ToastStack toasts={toasts} />
-    </div>
+      <MusicPlayerWidget />
+    </>
   );
 }
 
@@ -374,7 +375,7 @@ function ToastStack({ toasts }: { toasts: ToastMessage[] }) {
   return (
     <div
       aria-live="polite"
-      className="fixed bottom-4 right-4 z-50 flex max-w-sm flex-col gap-2"
+      className="fixed bottom-20 right-4 z-50 flex max-w-sm flex-col gap-2"
     >
       {toasts.map((t) => (
         <div

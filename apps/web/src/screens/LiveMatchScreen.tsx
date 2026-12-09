@@ -7,7 +7,7 @@ import {
   ShieldAlert,
   Trophy,
 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { computeDivisionStandings } from '@footbras/engine';
 import type {
   ClientMessage,
@@ -19,6 +19,7 @@ import type {
 } from '@footbras/shared';
 import { ClubBadge } from '../components/ClubBadge';
 import { FifaSquadBoard } from '../components/FifaSquadBoard';
+import { playCardSound, playGoalSound, playWhistle } from '../lib/sfx';
 
 interface LiveMatchScreenProps {
   room: ClientRoomState;
@@ -102,6 +103,42 @@ export function LiveMatchScreen({ room, onSend }: LiveMatchScreenProps) {
       setShowSubPanel(true);
     }
   }, [live?.halftimePaused, Boolean(myTeamLive)]);
+
+  // Trigger lightweight Web Audio match SFX (whistle, goal, red card) on new live events
+  const lastFixtureRef = useRef<string | null>(null);
+  const lastEventCountRef = useRef<number>(0);
+
+  useEffect(() => {
+    if (!myMatch) return;
+    if (lastFixtureRef.current !== myMatch.fixtureId) {
+      lastFixtureRef.current = myMatch.fixtureId;
+      lastEventCountRef.current = myMatch.events.length;
+      if (room.phase === 'MATCHDAY_LIVE' && myMatch.minute <= 2) {
+        playWhistle('START');
+      }
+      return;
+    }
+
+    if (myMatch.events.length > lastEventCountRef.current) {
+      const newEvents = myMatch.events.slice(lastEventCountRef.current);
+      lastEventCountRef.current = myMatch.events.length;
+      for (const ev of newEvents) {
+        if (ev.type === 'GOAL') {
+          playGoalSound();
+          break;
+        } else if (ev.type === 'FULLTIME') {
+          playWhistle('FULLTIME');
+          break;
+        } else if (ev.type === 'HALFTIME') {
+          playWhistle('HALFTIME');
+          break;
+        } else if (ev.type === 'RED_CARD') {
+          playCardSound();
+          break;
+        }
+      }
+    }
+  }, [myMatch?.fixtureId, myMatch?.events.length, myMatch?.minute, room.phase]);
 
   const friendMatches = useMemo(() => {
     const humanClubs = new Set(
