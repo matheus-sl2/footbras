@@ -30,6 +30,30 @@ interface ToastMessage {
   text: string;
 }
 
+function applyLiveEnergies(
+  prev: ClientRoomState,
+  live: ClientRoomState['live'],
+): ClientRoomState {
+  const energies = live?.playerEnergies;
+  if (!energies || Object.keys(energies).length === 0) {
+    return { ...prev, live };
+  }
+  const updatedPlayers = { ...prev.world.players };
+  let changed = false;
+  for (const [pid, energy] of Object.entries(energies)) {
+    const existing = updatedPlayers[pid];
+    if (existing && existing.energy !== energy) {
+      updatedPlayers[pid] = { ...existing, energy };
+      changed = true;
+    }
+  }
+  return {
+    ...prev,
+    live,
+    world: changed ? { ...prev.world, players: updatedPlayers } : prev.world,
+  };
+}
+
 function applyStatePatch(
   prev: ClientRoomState,
   patch: ClientStatePatch,
@@ -61,13 +85,14 @@ function applyStatePatch(
         }
       : prev.world;
 
-  return {
+  const base: ClientRoomState = {
     ...prev,
     ...(patch.phase !== undefined ? { phase: patch.phase } : {}),
     ...(patch.managers ? { managers: patch.managers } : {}),
     ...(patch.live !== undefined ? { live: patch.live } : {}),
     world: nextWorld,
   };
+  return patch.live?.playerEnergies ? applyLiveEnergies(base, patch.live) : base;
 }
 
 export function App() {
@@ -101,7 +126,7 @@ export function App() {
         } else if (msg.type === 'state:patch') {
           setRoom((prev) => (prev ? applyStatePatch(prev, msg.patch) : prev));
         } else if (msg.type === 'live:tick') {
-          setRoom((prev) => (prev ? { ...prev, live: msg.live } : prev));
+          setRoom((prev) => (prev ? applyLiveEnergies(prev, msg.live) : prev));
         } else if (msg.type === 'error') {
           pushToast('error', msg.message);
           if (msg.code === 'UNAUTHORIZED' || msg.code === 'KICKED') {

@@ -5,6 +5,10 @@ import { gunzipSync } from 'node:zlib';
 const BFPATCH_DIR =
   process.argv[2] ??
   'C:/Users/mathe/.gemini/antigravity/brain/45d7e8c9-7a78-4584-b9de-8f5876a823e2/scratch/bfpatch';
+const EAFC_CSV =
+  'C:/Users/mathe/.gemini/antigravity/brain/45d7e8c9-7a78-4584-b9de-8f5876a823e2/scratch/dataset/ea_fc26_players.csv';
+const TM_PLAYERS_GZ =
+  'C:/Users/mathe/.gemini/antigravity/brain/45d7e8c9-7a78-4584-b9de-8f5876a823e2/scratch/tm/players.csv.gz';
 const BR_PATH = resolve(process.cwd(), 'data/default-pack/brazil-clubs.json');
 const FOREIGN_PATH = resolve(process.cwd(), 'data/default-pack/foreign-leagues.json');
 
@@ -160,6 +164,185 @@ function computeMarketValue(strength, age) {
   const factor = Math.pow(Math.max(1, strength - 30) / 10, 2.55);
   const ageMult = age <= 23 ? 1.25 : age <= 28 ? 1.1 : age <= 32 ? 0.85 : 0.55;
   return Math.max(60_000, Math.round((factor * 195_000 * ageMult) / 10_000) * 10_000);
+}
+
+// ============================================================
+// Load EA FC 26 & Transfermarkt rating indexes for cross-matching
+// ============================================================
+function parseCsv(text) {
+  const rows = [];
+  let row = [];
+  let cell = '';
+  let inQuotes = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (inQuotes) {
+      if (ch === '"' && text[i + 1] === '"') {
+        cell += '"';
+        i++;
+      } else if (ch === '"') {
+        inQuotes = false;
+      } else {
+        cell += ch;
+      }
+    } else if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === ',') {
+      row.push(cell);
+      cell = '';
+    } else if (ch === '\n') {
+      row.push(cell);
+      rows.push(row);
+      row = [];
+      cell = '';
+    } else if (ch !== '\r') {
+      cell += ch;
+    }
+  }
+  if (cell.length > 0 || row.length > 0) {
+    row.push(cell);
+    rows.push(row);
+  }
+  return rows;
+}
+
+function isoDob(raw) {
+  if (!raw) return '';
+  const mIso = String(raw).match(/^(\d{4}-\d{2}-\d{2})/);
+  if (mIso) return mIso[1];
+  const mUs = String(raw).match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+  if (mUs) {
+    return `${mUs[3]}-${mUs[1].padStart(2, '0')}-${mUs[2].padStart(2, '0')}`;
+  }
+  return '';
+}
+
+function estimateStrengthFromTm(mvEur, peakEur, age) {
+  const mv = Number(mvEur) || 0;
+  const peak = Number(peakEur) || mv;
+  const eff = Math.max(100_000, mv * 0.78 + peak * 0.22);
+  const logScore = Math.log10(eff);
+  let str = 55 + (logScore - 5.0) * 10.4;
+  if (age <= 20 && mv >= 3_000_000) str += 1;
+  return Math.max(48, Math.min(84, Math.round(str)));
+}
+
+const eafcByDobName = new Map();
+const eafcByUniqueFull = new Map();
+const eafcNameCounts = new Map();
+
+if (existsSync(EAFC_CSV)) {
+  const rows = parseCsv(readFileSync(EAFC_CSV, 'utf8'));
+  const hdr = rows[0] || [];
+  const idx = Object.fromEntries(hdr.map((h, i) => [h, i]));
+  for (let i = 1; i < rows.length; i++) {
+    const r = rows[i];
+    if (r.length < 15) continue;
+    const dob = isoDob(r[idx.birthdate]);
+    const common = (r[idx.commonName] || '').trim();
+    const full = `${(r[idx.firstName] || '').trim()} ${(r[idx.lastName] || '').trim()}`.trim();
+    const ovr = Number(r[idx.overallRating]) || 0;
+    if (!ovr) continue;
+    const nat = nationalityToIso(r[idx.nationalityName]);
+    const rec = { ovr, dob, nat };
+    if (dob) {
+      eafcByDobName.set(`${dob}|${norm(full)}`, rec);
+      if (common) eafcByDobName.set(`${dob}|${norm(common)}`, rec);
+    }
+    const fn = norm(full);
+    if (fn.includes(' ')) {
+      eafcNameCounts.set(fn, (eafcNameCounts.get(fn) || 0) + 1);
+      eafcByUniqueFull.set(fn, rec);
+    }
+  }
+}
+
+const tmByDobName = new Map();
+const tmByUniqueFull = new Map();
+const tmNameCounts = new Map();
+const LATAM_COUNTRIES = new Set([
+  'brazil', 'argentina', 'uruguay', 'colombia', 'paraguay',
+  'chile', 'ecuador', 'peru', 'bolivia', 'venezuela',
+]);
+
+if (existsSync(TM_PLAYERS_GZ)) {
+  const text = gunzipSync(readFileSync(TM_PLAYERS_GZ)).toString('utf8');
+  const rows = parseCsv(text);
+  const hdr = rows[0] || [];
+  const idx = Object.fromEntries(hdr.map((h, i) => [h, i]));
+  for (let i = 1; i < rows.length; i++) {
+    const r = rows[i];
+    if (r.length < 10) continue;
+    const dob = isoDob(r[idx.date_of_birth]);
+    const name = (r[idx.name] || '').trim();
+    const mv = Number(r[idx.market_value_in_eur]) || 0;
+    const peak = Number(r[idx.highest_market_value_in_eur]) || mv;
+    const ctry = (r[idx.country_of_citizenship] || '').trim().toLowerCase();
+    if (!name || (mv === 0 && peak === 0)) continue;
+    const age = dob ? 2026 - Number(dob.slice(0, 4)) : 25;
+    const ovr = estimateStrengthFromTm(mv, peak, age);
+    const rec = {
+      ovr,
+      dob,
+      age: age >= 16 && age <= 42 ? age : 25,
+      mvBrl: mv > 0 ? Math.max(80_000, Math.round((mv * 5.8) / 10_000) * 10_000) : null,
+      isLatam: LATAM_COUNTRIES.has(ctry),
+    };
+    const nn = norm(name);
+    if (dob) {
+      tmByDobName.set(`${dob}|${nn}`, rec);
+    }
+    if (nn.includes(' ') && rec.isLatam) {
+      tmNameCounts.set(nn, (tmNameCounts.get(nn) || 0) + 1);
+      tmByUniqueFull.set(nn, rec);
+    }
+  }
+}
+
+const ratingMatchStats = { eafc: 0, tm: 0, divisionModel: 0 };
+
+function lookupRealRating(p, clubDiv) {
+  const dob = isoDob(p.birthDate);
+  const fullNorm = norm(p.fullName || p.name);
+  const shortNorm = norm(p.name);
+
+  // 1. Exact DOB + Name in EA FC 26
+  if (dob) {
+    const eaHit = eafcByDobName.get(`${dob}|${fullNorm}`) ?? eafcByDobName.get(`${dob}|${shortNorm}`);
+    if (eaHit) {
+      ratingMatchStats.eafc++;
+      return { strength: eaHit.ovr, age: p.age, marketValue: null, source: 'eafc' };
+    }
+    const tmHit = tmByDobName.get(`${dob}|${fullNorm}`) ?? tmByDobName.get(`${dob}|${shortNorm}`);
+    if (tmHit) {
+      ratingMatchStats.tm++;
+      return { strength: tmHit.ovr, age: tmHit.age, marketValue: tmHit.mvBrl, source: 'tm' };
+    }
+  }
+
+  // 2. Unique 2+ word full name match (LATAM-filtered in TM or unique in EA FC 26)
+  if (fullNorm.includes(' ')) {
+    if (eafcNameCounts.get(fullNorm) === 1) {
+      const ea = eafcByUniqueFull.get(fullNorm);
+      // Avoid matching huge European stars with same name into Série C/D
+      const maxAllowed = clubDiv === 'B' ? 79 : clubDiv === 'C' ? 74 : 70;
+      if (ea && ea.ovr <= maxAllowed) {
+        ratingMatchStats.eafc++;
+        return { strength: ea.ovr, age: p.age, marketValue: null, source: 'eafc' };
+      }
+    }
+    if (tmNameCounts.get(fullNorm) === 1) {
+      const tm = tmByUniqueFull.get(fullNorm);
+      const maxAllowed = clubDiv === 'B' ? 78 : clubDiv === 'C' ? 72 : 68;
+      if (tm && tm.ovr <= maxAllowed) {
+        ratingMatchStats.tm++;
+        return { strength: tm.ovr, age: tm.age, marketValue: tm.mvBrl, source: 'tm' };
+      }
+    }
+  }
+
+  ratingMatchStats.divisionModel++;
+  return null;
 }
 
 // Build indexes from brassfoot-patch sources
@@ -506,6 +689,7 @@ function findRosterForClub(club) {
         raw: hit.players.map((p) => ({
           name: (p.shortName || p.fullName || '').trim(),
           fullName: (p.fullName || '').trim(),
+          birthDate: p.birthDate || null,
           position: posCodeToPosition(p.positionCode, p.primaryPosition),
           age: ageFromBirthDate(p.birthDate, `${club.id}:${p.fullName}`),
           nationality: nationalityToIso(p.nationality),
@@ -625,25 +809,38 @@ function buildBalancedSquad(club, rawPlayers) {
   const [minStr, maxStr] = DIV_STRENGTH_RANGE[club.division] || [52, 65];
   const repAdj = Math.round(((club.reputation - 60) / 35) * 4);
 
-  // Assign deterministic realistic strengths (starters higher, depth slightly lower)
+  // Assign ratings: real EA FC 26 / Transfermarkt rating when matched, deterministic division model otherwise
   const posCounter = { GOL: 0, LAT: 0, ZAG: 0, MEI: 0, ATA: 0 };
   return chosen.map((p, idx) => {
     const rankInPos = posCounter[p.position]++;
-    const h = hashStr(`${club.id}:${p.name}:${idx}`);
-    const spread = maxStr - minStr;
-    const base = minStr + (h % Math.max(1, spread + 1));
-    const starterBoost = rankInPos === 0 ? 3 : rankInPos === 1 ? 1 : rankInPos >= 4 ? -3 : 0;
-    const strength = Math.max(42, Math.min(88, base + repAdj + starterBoost));
+    const matched = lookupRealRating(p, club.division);
+    let strength;
+    let age = p.age;
+    let marketValue;
+
+    if (matched) {
+      strength = matched.strength;
+      age = matched.age ?? p.age;
+      marketValue = matched.marketValue ?? computeMarketValue(strength, age);
+    } else {
+      const h = hashStr(`${club.id}:${p.name}:${idx}`);
+      const spread = maxStr - minStr;
+      const base = minStr + (h % Math.max(1, spread + 1));
+      const starterBoost = rankInPos === 0 ? 3 : rankInPos === 1 ? 1 : rankInPos >= 4 ? -3 : 0;
+      strength = Math.max(42, Math.min(88, base + repAdj + starterBoost));
+      marketValue = computeMarketValue(strength, age);
+    }
+
     const traits = deriveTraits(p.position, p.rawTraits, `${club.id}:${p.name}`);
     return {
       id: `bf26-${club.id}-${idx + 1}`,
       name: p.name,
       nationality: p.nationality || 'BR',
       position: p.position,
-      age: p.age,
+      age,
       strength,
       traits,
-      marketValue: computeMarketValue(strength, p.age),
+      marketValue,
     };
   });
 }
@@ -675,7 +872,11 @@ for (const slot of OFFICIAL_2026_LINEUP) {
   }
 
   // Keep existing Transfermarkt 2026 squads (Série A + 4 relegated Série B clubs) as they have real market values & calibrated ratings!
-  if (Array.isArray(club.players) && club.players.length >= 18) {
+  const hasTmOrEafcSquad =
+    Array.isArray(club.players) &&
+    club.players.length >= 18 &&
+    club.players.some((p) => String(p.id || '').startsWith('tm-') || String(p.id || '').startsWith('eafc-'));
+  if (hasTmOrEafcSquad) {
     stats.keptTM++;
     updatedClubs.push(club);
     continue;
@@ -732,5 +933,6 @@ for (const c of updatedClubs) byDiv[c.division]++;
 console.log('=== IMPORTAÇÃO BRASFOOT MEGA PATCH 2026 CONCLUÍDA ===');
 console.log('Clubes por divisão:', byDiv);
 console.log('Fontes de elenco:', stats);
+console.log('Origem dos overalls (56 clubes B/C/D):', ratingMatchStats);
 console.log(`Total de jogadores reais no Brasil: ${totalBrPlayers}`);
 console.log(`Clubes estrangeiros completados: ${foreignFilled}`);

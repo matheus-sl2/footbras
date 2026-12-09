@@ -574,17 +574,32 @@ export function stepMatchMinute(
   const minute = match.minute;
 
   const drainSide = (team: MatchTeamLiveState) => {
-    const drain =
+    const baseMarkingDrain =
       team.tactics.marking === 'PESADA'
-        ? 0.44
+        ? 0.56
         : team.tactics.marking === 'NORMAL'
-          ? 0.34
-          : 0.25;
+          ? 0.44
+          : 0.34;
+    const styleAdjust =
+      team.tactics.style === 'OFENSIVO'
+        ? 0.05
+        : team.tactics.style === 'DEFENSIVO'
+          ? -0.03
+          : 0;
+    const outfieldDrain = baseMarkingDrain + styleAdjust;
+    const gkDrain =
+      team.tactics.marking === 'PESADA'
+        ? 0.22
+        : team.tactics.marking === 'NORMAL'
+          ? 0.17
+          : 0.13;
+
     for (const id of team.onPitch) {
       const p = players[id];
-      if (p) {
-        p.energy = Math.max(15, p.energy - (p.position === 'GOL' ? 0.1 : drain));
-      }
+      if (!p) continue;
+      const ageExtra = p.position === 'GOL' ? 0 : p.age >= 32 ? 0.06 : 0;
+      const drain = p.position === 'GOL' ? gkDrain : outfieldDrain + ageExtra;
+      p.energy = Math.max(15, p.energy - drain);
     }
   };
   drainSide(match.home);

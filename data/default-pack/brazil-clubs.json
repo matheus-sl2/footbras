@@ -7497,13 +7497,13 @@
           "name": "T. Rodrigues",
           "nationality": "BR",
           "position": "GOL",
-          "age": 38,
-          "strength": 70,
+          "age": 30,
+          "strength": 59,
           "traits": [
             "DEFESA",
             "PASSE"
           ],
-          "marketValue": 3680000
+          "marketValue": 1160000
         },
         {
           "id": "bf26-goias-3",
@@ -7536,12 +7536,12 @@
           "nationality": "BR",
           "position": "LAT",
           "age": 34,
-          "strength": 68,
+          "strength": 66,
           "traits": [
             "VELOCIDADE",
             "DESARME"
           ],
-          "marketValue": 3230000
+          "marketValue": 6960000
         },
         {
           "id": "bf26-goias-6",
@@ -7549,12 +7549,12 @@
           "nationality": "BR",
           "position": "LAT",
           "age": 29,
-          "strength": 68,
+          "strength": 61,
           "traits": [
             "VELOCIDADE",
             "PASSE"
           ],
-          "marketValue": 4990000
+          "marketValue": 2320000
         },
         {
           "id": "bf26-goias-7",
@@ -7567,20 +7567,20 @@
             "DESARME",
             "PASSE"
           ],
-          "marketValue": 3480000
+          "marketValue": 2900000
         },
         {
           "id": "bf26-goias-8",
           "name": "Felipe",
           "nationality": "BR",
           "position": "ZAG",
-          "age": 33,
-          "strength": 69,
+          "age": 29,
+          "strength": 60,
           "traits": [
             "CABECEIO",
             "DESARME"
           ],
-          "marketValue": 3450000
+          "marketValue": 1160000
         },
         {
           "id": "bf26-goias-9",
@@ -7588,11 +7588,11 @@
           "nationality": "BR",
           "position": "ZAG",
           "age": 27,
-          "strength": 71,
+          "strength": 68,
           "traits": [
             "DESARME"
           ],
-          "marketValue": 7830000
+          "marketValue": 6960000
         },
         {
           "id": "bf26-goias-10",
@@ -7624,13 +7624,13 @@
           "name": "Lucas Lima",
           "nationality": "BR",
           "position": "MEI",
-          "age": 36,
-          "strength": 73,
+          "age": 35,
+          "strength": 68,
           "traits": [
             "PASSE",
             "DESARME"
           ],
-          "marketValue": 4420000
+          "marketValue": 1740000
         },
         {
           "id": "bf26-goias-13",
@@ -7820,12 +7820,12 @@
           "nationality": "BR",
           "position": "GOL",
           "age": 35,
-          "strength": 66,
+          "strength": 60,
           "traits": [
             "DEFESA",
             "PASSE"
           ],
-          "marketValue": 2810000
+          "marketValue": 580000
         },
         {
           "id": "bf26-america-mg-3",
@@ -7858,12 +7858,12 @@
           "nationality": "AR",
           "position": "LAT",
           "age": 32,
-          "strength": 69,
+          "strength": 70,
           "traits": [
             "PASSE",
             "VELOCIDADE"
           ],
-          "marketValue": 5330000
+          "marketValue": 5680000
         },
         {
           "id": "bf26-america-mg-6",
@@ -7871,12 +7871,12 @@
           "nationality": "AR",
           "position": "LAT",
           "age": 28,
-          "strength": 67,
+          "strength": 60,
           "traits": [
             "PASSE",
             "VELOCIDADE"
           ],
-          "marketValue": 6030000
+          "marketValue": 1450000
         },
         {
           "id": "bf26-america-mg-7",
@@ -7897,12 +7897,12 @@
           "nationality": "BR",
           "position": "ZAG",
           "age": 36,
-          "strength": 74,
+          "strength": 67,
           "traits": [
             "DESARME",
             "PASSE"
           ],
-          "marketValue": 4690000
+          "marketValue": 2030000
         },
         {
           "id": "bf26-america-mg-9",
@@ -7972,12 +7972,12 @@
           "nationality": "BR",
           "position": "MEI",
           "age": 29,
-          "strength": 64,
+          "strength": 61,
           "traits": [
             "DRIBLE",
             "DESARME"
           ],
-          "marketValue": 3760000
+          "marketValue": 2320000
         },
         {
           "id": "bf26-america-mg-15",
@@ -8037,12 +8037,12 @@
           "nationality": "BR",
           "position": "ATA",
           "age": 40,
-          "strength": 77,
+          "strength": 67,
           "traits": [
             "FINALIZACAO",
             "CABECEIO"
           ],
-          "marketValue": 5550000
+          "marketValue": 1740000
         },
         {
           "id": "bf26-america-mg-20",
@@ -8063,11 +8063,11 @@
           "nationality": "UY",
           "position": "ATA",
           "age": 27,
-          "strength": 68,
+          "strength": 63,
           "traits": [
             "DRIBLE"
           ],
-          "marketValue": 6450000
+          "marketValue": 1600000
         },
         {
           "id": "bf26-america-mg-22",
@@ -8093,7 +8093,7 @@
             "DRIBLE",
             "CABECEIO"
           ],
-          "marketValue": 8900000
+          "marketValue": 17400000
         },
         {
           "id": "bf26-america-mg-24",
@@ -8101,12 +8101,12 @@
           "nationality": "BR",
           "position": "ATA",
           "age": 25,
-          "strength": 67,
+          "strength": 62,
           "traits": [
             "CABECEIO",
             "FINALIZACAO"
           ],
-          "marketValue": 6030000
+          "marketValue": 2320000
         }
       ]
     },
@@ -8168,11 +8168,11 @@
           "nationality": "BR",
           "position": "LAT",
           "age": 31,
-          "strength": 70,
+          "strength": 62,
           "traits": [
             "VELOCIDADE"
           ],
-          "marketValue": 5680000
+          "marketValue": 2610000
         },
         {
           "id": "bf26-criciuma-5",
@@ -8217,12 +8217,12 @@
           "name": "Alves",
           "nationality": "BR",
           "position": "ZAG",
-          "age": 35,
-          "strength": 67,
+          "age": 21,
+          "strength": 59,
           "traits": [
             "CABECEIO"
           ],
-          "marketValue": 3020000
+          "marketValue": 1450000
         },
         {
           "id": "bf26-criciuma-9",
@@ -8230,12 +8230,12 @@
           "nationality": "BR",
           "position": "ZAG",
           "age": 34,
-          "strength": 71,
+          "strength": 66,
           "traits": [
             "DESARME",
             "CABECEIO"
           ],
-          "marketValue": 3920000
+          "marketValue": 4350000
         },
         {
           "id": "bf26-criciuma-10",
@@ -8268,12 +8268,12 @@
           "nationality": "VE",
           "position": "MEI",
           "age": 34,
-          "strength": 76,
+          "strength": 72,
           "traits": [
             "DRIBLE",
             "ARMACAO"
           ],
-          "marketValue": 5250000
+          "marketValue": 4170000
         },
         {
           "id": "bf26-criciuma-13",
@@ -8294,12 +8294,12 @@
           "nationality": "BR",
           "position": "MEI",
           "age": 29,
-          "strength": 64,
+          "strength": 65,
           "traits": [
             "ARMACAO",
             "PASSE"
           ],
-          "marketValue": 3760000
+          "marketValue": 4040000
         },
         {
           "id": "bf26-criciuma-15",
@@ -8320,12 +8320,12 @@
           "nationality": "BR",
           "position": "MEI",
           "age": 29,
-          "strength": 70,
+          "strength": 64,
           "traits": [
             "ARMACAO",
             "DRIBLE"
           ],
-          "marketValue": 5680000
+          "marketValue": 4060000
         },
         {
           "id": "bf26-criciuma-17",
@@ -8359,11 +8359,11 @@
           "nationality": "BR",
           "position": "ATA",
           "age": 32,
-          "strength": 73,
+          "strength": 62,
           "traits": [
             "FINALIZACAO"
           ],
-          "marketValue": 6840000
+          "marketValue": 2900000
         },
         {
           "id": "bf26-criciuma-20",
@@ -8371,12 +8371,12 @@
           "nationality": "BR",
           "position": "ATA",
           "age": 28,
-          "strength": 64,
+          "strength": 67,
           "traits": [
             "VELOCIDADE",
             "CABECEIO"
           ],
-          "marketValue": 4860000
+          "marketValue": 6030000
         },
         {
           "id": "bf26-criciuma-21",
@@ -8410,12 +8410,12 @@
           "nationality": "BR",
           "position": "ATA",
           "age": 27,
-          "strength": 66,
+          "strength": 65,
           "traits": [
             "VELOCIDADE",
             "FINALIZACAO"
           ],
-          "marketValue": 5620000
+          "marketValue": 5800000
         },
         {
           "id": "bf26-criciuma-24",
@@ -8475,12 +8475,12 @@
           "nationality": "BR",
           "position": "GOL",
           "age": 38,
-          "strength": 68,
+          "strength": 59,
           "traits": [
             "PASSE",
             "DEFESA"
           ],
-          "marketValue": 3230000
+          "marketValue": 1160000
         },
         {
           "id": "bf26-atletico-go-4",
@@ -8600,12 +8600,12 @@
           "nationality": "BR",
           "position": "MEI",
           "age": 31,
-          "strength": 69,
+          "strength": 60,
           "traits": [
             "DESARME",
             "PASSE"
           ],
-          "marketValue": 5330000
+          "marketValue": 1450000
         },
         {
           "id": "bf26-atletico-go-14",
@@ -8613,12 +8613,12 @@
           "nationality": "BR",
           "position": "MEI",
           "age": 28,
-          "strength": 62,
+          "strength": 68,
           "traits": [
             "DESARME",
             "DRIBLE"
           ],
-          "marketValue": 4160000
+          "marketValue": 8700000
         },
         {
           "id": "bf26-atletico-go-15",
@@ -8626,12 +8626,12 @@
           "nationality": "UY",
           "position": "MEI",
           "age": 32,
-          "strength": 63,
+          "strength": 72,
           "traits": [
             "DESARME",
             "DRIBLE"
           ],
-          "marketValue": 3480000
+          "marketValue": 6440000
         },
         {
           "id": "bf26-atletico-go-16",
@@ -8677,12 +8677,12 @@
           "nationality": "BR",
           "position": "ATA",
           "age": 27,
-          "strength": 74,
+          "strength": 67,
           "traits": [
             "DRIBLE",
             "VELOCIDADE"
           ],
-          "marketValue": 9380000
+          "marketValue": 4060000
         },
         {
           "id": "bf26-atletico-go-20",
@@ -8739,12 +8739,12 @@
           "nationality": "PA",
           "position": "ATA",
           "age": 25,
-          "strength": 61,
+          "strength": 59,
           "traits": [
             "CABECEIO",
             "VELOCIDADE"
           ],
-          "marketValue": 3840000
+          "marketValue": 1160000
         }
       ]
     },
@@ -8792,11 +8792,11 @@
           "nationality": "BR",
           "position": "GOL",
           "age": 36,
-          "strength": 73,
+          "strength": 61,
           "traits": [
             "PASSE"
           ],
-          "marketValue": 4420000
+          "marketValue": 2030000
         },
         {
           "id": "bf26-cuiaba-4",
@@ -8854,11 +8854,11 @@
           "nationality": "BR",
           "position": "ZAG",
           "age": 29,
-          "strength": 70,
+          "strength": 69,
           "traits": [
             "PASSE"
           ],
-          "marketValue": 5680000
+          "marketValue": 11600000
         },
         {
           "id": "bf26-cuiaba-9",
@@ -8866,7 +8866,7 @@
           "nationality": "BR",
           "position": "ZAG",
           "age": 32,
-          "strength": 66,
+          "strength": 64,
           "traits": [
             "DESARME"
           ],
@@ -8941,12 +8941,12 @@
           "nationality": "BR",
           "position": "MEI",
           "age": 31,
-          "strength": 72,
+          "strength": 58,
           "traits": [
             "PASSE",
             "ARMACAO"
           ],
-          "marketValue": 6440000
+          "marketValue": 870000
         },
         {
           "id": "bf26-cuiaba-16",
@@ -8954,12 +8954,12 @@
           "nationality": "BR",
           "position": "MEI",
           "age": 28,
-          "strength": 59,
+          "strength": 68,
           "traits": [
             "PASSE",
             "ARMACAO"
           ],
-          "marketValue": 3240000
+          "marketValue": 10440000
         },
         {
           "id": "bf26-cuiaba-17",
@@ -8993,12 +8993,12 @@
           "nationality": "BR",
           "position": "ATA",
           "age": 29,
-          "strength": 72,
+          "strength": 65,
           "traits": [
             "VELOCIDADE",
             "DRIBLE"
           ],
-          "marketValue": 6440000
+          "marketValue": 4060000
         },
         {
           "id": "bf26-cuiaba-20",
@@ -9019,12 +9019,12 @@
           "nationality": "BR",
           "position": "ATA",
           "age": 30,
-          "strength": 72,
+          "strength": 70,
           "traits": [
             "VELOCIDADE",
             "CABECEIO"
           ],
-          "marketValue": 6440000
+          "marketValue": 5680000
         },
         {
           "id": "bf26-cuiaba-22",
@@ -9057,13 +9057,13 @@
           "name": "Rodrigo Farofa",
           "nationality": "BR",
           "position": "ATA",
-          "age": 26,
-          "strength": 71,
+          "age": 30,
+          "strength": 63,
           "traits": [
             "VELOCIDADE",
             "FINALIZACAO"
           ],
-          "marketValue": 7830000
+          "marketValue": 2900000
         }
       ]
     },
@@ -9086,23 +9086,23 @@
           "nationality": "BR",
           "position": "GOL",
           "age": 33,
-          "strength": 74,
+          "strength": 64,
           "traits": [
             "PASSE"
           ],
-          "marketValue": 4690000
+          "marketValue": 3480000
         },
         {
           "id": "bf26-novorizontino-2",
           "name": "César",
           "nationality": "BR",
           "position": "GOL",
-          "age": 31,
-          "strength": 68,
+          "age": 23,
+          "strength": 55,
           "traits": [
             "PASSE"
           ],
-          "marketValue": 4990000
+          "marketValue": 580000
         },
         {
           "id": "bf26-novorizontino-3",
@@ -9147,11 +9147,11 @@
           "nationality": "PE",
           "position": "LAT",
           "age": 26,
-          "strength": 73,
+          "strength": 70,
           "traits": [
             "VELOCIDADE"
           ],
-          "marketValue": 8850000
+          "marketValue": 7360000
         },
         {
           "id": "bf26-novorizontino-7",
@@ -9311,12 +9311,12 @@
           "nationality": "BR",
           "position": "ATA",
           "age": 29,
-          "strength": 71,
+          "strength": 59,
           "traits": [
             "FINALIZACAO",
             "DRIBLE"
           ],
-          "marketValue": 6050000
+          "marketValue": 870000
         },
         {
           "id": "bf26-novorizontino-20",
@@ -9403,11 +9403,11 @@
           "nationality": "BR",
           "position": "GOL",
           "age": 36,
-          "strength": 75,
+          "strength": 69,
           "traits": [
             "PASSE"
           ],
-          "marketValue": 4970000
+          "marketValue": 5800000
         },
         {
           "id": "bf26-vila-nova-2",
@@ -9415,11 +9415,11 @@
           "nationality": "BR",
           "position": "GOL",
           "age": 29,
-          "strength": 63,
+          "strength": 58,
           "traits": [
             "DEFESA"
           ],
-          "marketValue": 3480000
+          "marketValue": 1160000
         },
         {
           "id": "bf26-vila-nova-3",
@@ -9440,12 +9440,12 @@
           "nationality": "BR",
           "position": "LAT",
           "age": 31,
-          "strength": 71,
+          "strength": 63,
           "traits": [
             "VELOCIDADE",
             "PASSE"
           ],
-          "marketValue": 6050000
+          "marketValue": 3480000
         },
         {
           "id": "bf26-vila-nova-5",
@@ -9453,12 +9453,12 @@
           "nationality": "BR",
           "position": "LAT",
           "age": 33,
-          "strength": 67,
+          "strength": 59,
           "traits": [
             "DESARME",
             "VELOCIDADE"
           ],
-          "marketValue": 3020000
+          "marketValue": 1160000
         },
         {
           "id": "bf26-vila-nova-6",
@@ -9555,12 +9555,12 @@
           "nationality": "BR",
           "position": "MEI",
           "age": 30,
-          "strength": 63,
+          "strength": 55,
           "traits": [
             "DESARME",
             "DRIBLE"
           ],
-          "marketValue": 3480000
+          "marketValue": 290000
         },
         {
           "id": "bf26-vila-nova-14",
@@ -9581,11 +9581,11 @@
           "nationality": "BR",
           "position": "MEI",
           "age": 32,
-          "strength": 66,
+          "strength": 65,
           "traits": [
             "DRIBLE"
           ],
-          "marketValue": 4350000
+          "marketValue": 4640000
         },
         {
           "id": "bf26-vila-nova-16",
@@ -9618,12 +9618,12 @@
           "nationality": "BR",
           "position": "MEI",
           "age": 25,
-          "strength": 59,
+          "strength": 57,
           "traits": [
             "ARMACAO",
             "PASSE"
           ],
-          "marketValue": 3240000
+          "marketValue": 870000
         },
         {
           "id": "bf26-vila-nova-19",
@@ -9631,12 +9631,12 @@
           "nationality": "BR",
           "position": "ATA",
           "age": 34,
-          "strength": 74,
+          "strength": 64,
           "traits": [
             "FINALIZACAO",
             "CABECEIO"
           ],
-          "marketValue": 4690000
+          "marketValue": 3190000
         },
         {
           "id": "bf26-vila-nova-20",
@@ -9657,25 +9657,25 @@
           "nationality": "BR",
           "position": "ATA",
           "age": 29,
-          "strength": 67,
+          "strength": 66,
           "traits": [
             "VELOCIDADE",
             "CABECEIO"
           ],
-          "marketValue": 4660000
+          "marketValue": 5800000
         },
         {
           "id": "bf26-vila-nova-22",
           "name": "Luis",
           "nationality": "BR",
           "position": "ATA",
-          "age": 29,
-          "strength": 71,
+          "age": 32,
+          "strength": 66,
           "traits": [
             "VELOCIDADE",
             "FINALIZACAO"
           ],
-          "marketValue": 6050000
+          "marketValue": 5800000
         },
         {
           "id": "bf26-vila-nova-23",
@@ -9683,11 +9683,11 @@
           "nationality": "BR",
           "position": "ATA",
           "age": 26,
-          "strength": 63,
+          "strength": 68,
           "traits": [
             "VELOCIDADE"
           ],
-          "marketValue": 4500000
+          "marketValue": 2320000
         },
         {
           "id": "bf26-vila-nova-24",
@@ -9925,12 +9925,12 @@
           "name": "Daniel Penha",
           "nationality": "BR",
           "position": "MEI",
-          "age": 30,
-          "strength": 60,
+          "age": 28,
+          "strength": 64,
           "traits": [
             "PASSE"
           ],
-          "marketValue": 2730000
+          "marketValue": 4060000
         },
         {
           "id": "bf26-avai-18",
@@ -10002,12 +10002,12 @@
           "nationality": "BR",
           "position": "ATA",
           "age": 29,
-          "strength": 65,
+          "strength": 64,
           "traits": [
             "FINALIZACAO",
             "CABECEIO"
           ],
-          "marketValue": 4040000
+          "marketValue": 2900000
         },
         {
           "id": "bf26-avai-24",
@@ -10042,12 +10042,12 @@
           "nationality": "BR",
           "position": "GOL",
           "age": 40,
-          "strength": 67,
+          "strength": 64,
           "traits": [
             "DEFESA",
             "PASSE"
           ],
-          "marketValue": 3020000
+          "marketValue": 290000
         },
         {
           "id": "bf26-operario-pr-2",
@@ -10130,12 +10130,12 @@
           "nationality": "BR",
           "position": "ZAG",
           "age": 32,
-          "strength": 73,
+          "strength": 63,
           "traits": [
             "DESARME",
             "CABECEIO"
           ],
-          "marketValue": 6840000
+          "marketValue": 2900000
         },
         {
           "id": "bf26-operario-pr-9",
@@ -10182,12 +10182,12 @@
           "nationality": "BR",
           "position": "MEI",
           "age": 30,
-          "strength": 70,
+          "strength": 71,
           "traits": [
             "PASSE",
             "ARMACAO"
           ],
-          "marketValue": 5680000
+          "marketValue": 9860000
         },
         {
           "id": "bf26-operario-pr-13",
@@ -10307,12 +10307,12 @@
           "nationality": "BR",
           "position": "ATA",
           "age": 30,
-          "strength": 70,
+          "strength": 63,
           "traits": [
             "VELOCIDADE",
             "DRIBLE"
           ],
-          "marketValue": 5680000
+          "marketValue": 2610000
         },
         {
           "id": "bf26-operario-pr-23",
@@ -10333,12 +10333,12 @@
           "nationality": "BR",
           "position": "ATA",
           "age": 26,
-          "strength": 60,
+          "strength": 64,
           "traits": [
             "FINALIZACAO",
             "DRIBLE"
           ],
-          "marketValue": 3530000
+          "marketValue": 3480000
         }
       ]
     },
@@ -10361,11 +10361,11 @@
           "nationality": "BR",
           "position": "GOL",
           "age": 27,
-          "strength": 77,
+          "strength": 55,
           "traits": [
             "PASSE"
           ],
-          "marketValue": 11100000
+          "marketValue": 580000
         },
         {
           "id": "bf26-crb-2",
@@ -10399,12 +10399,12 @@
           "nationality": "BR",
           "position": "LAT",
           "age": 29,
-          "strength": 77,
+          "strength": 63,
           "traits": [
             "VELOCIDADE",
             "DESARME"
           ],
-          "marketValue": 8580000
+          "marketValue": 3190000
         },
         {
           "id": "bf26-crb-5",
@@ -10450,11 +10450,11 @@
           "nationality": "BR",
           "position": "ZAG",
           "age": 33,
-          "strength": 70,
+          "strength": 64,
           "traits": [
             "PASSE"
           ],
-          "marketValue": 3680000
+          "marketValue": 1450000
         },
         {
           "id": "bf26-crb-9",
@@ -10527,12 +10527,12 @@
           "nationality": "BR",
           "position": "MEI",
           "age": 28,
-          "strength": 66,
+          "strength": 63,
           "traits": [
             "DESARME",
             "DRIBLE"
           ],
-          "marketValue": 5620000
+          "marketValue": 1740000
         },
         {
           "id": "bf26-crb-15",
@@ -10589,12 +10589,12 @@
           "nationality": "BR",
           "position": "ATA",
           "age": 33,
-          "strength": 77,
+          "strength": 70,
           "traits": [
             "VELOCIDADE",
             "DRIBLE"
           ],
-          "marketValue": 5550000
+          "marketValue": 5800000
         },
         {
           "id": "bf26-crb-20",
@@ -10640,12 +10640,12 @@
           "nationality": "BR",
           "position": "ATA",
           "age": 29,
-          "strength": 70,
+          "strength": 64,
           "traits": [
             "FINALIZACAO",
             "CABECEIO"
           ],
-          "marketValue": 5680000
+          "marketValue": 4060000
         },
         {
           "id": "bf26-crb-24",
@@ -10653,12 +10653,12 @@
           "nationality": "BR",
           "position": "ATA",
           "age": 27,
-          "strength": 66,
+          "strength": 64,
           "traits": [
             "DRIBLE",
             "VELOCIDADE"
           ],
-          "marketValue": 5620000
+          "marketValue": 1740000
         }
       ]
     },
@@ -10744,12 +10744,12 @@
           "nationality": "BR",
           "position": "LAT",
           "age": 27,
-          "strength": 68,
+          "strength": 59,
           "traits": [
             "DESARME",
             "VELOCIDADE"
           ],
-          "marketValue": 6450000
+          "marketValue": 1450000
         },
         {
           "id": "bf26-botafogo-sp-7",
@@ -10770,11 +10770,11 @@
           "nationality": "BR",
           "position": "ZAG",
           "age": 32,
-          "strength": 72,
+          "strength": 71,
           "traits": [
             "CABECEIO"
           ],
-          "marketValue": 6440000
+          "marketValue": 8700000
         },
         {
           "id": "bf26-botafogo-sp-9",
@@ -10834,12 +10834,12 @@
           "nationality": "BR",
           "position": "MEI",
           "age": 33,
-          "strength": 62,
+          "strength": 64,
           "traits": [
             "DRIBLE",
             "PASSE"
           ],
-          "marketValue": 2080000
+          "marketValue": 4060000
         },
         {
           "id": "bf26-botafogo-sp-14",
@@ -11088,12 +11088,12 @@
           "nationality": "BR",
           "position": "ZAG",
           "age": 32,
-          "strength": 66,
+          "strength": 64,
           "traits": [
             "DESARME",
             "CABECEIO"
           ],
-          "marketValue": 4350000
+          "marketValue": 2900000
         },
         {
           "id": "bf26-athletic-mg-9",
@@ -11152,12 +11152,12 @@
           "nationality": "BR",
           "position": "MEI",
           "age": 34,
-          "strength": 63,
+          "strength": 61,
           "traits": [
             "DESARME",
             "PASSE"
           ],
-          "marketValue": 2250000
+          "marketValue": 1740000
         },
         {
           "id": "bf26-athletic-mg-14",
@@ -11204,12 +11204,12 @@
           "nationality": "BR",
           "position": "MEI",
           "age": 22,
-          "strength": 60,
+          "strength": 65,
           "traits": [
             "DESARME",
             "DRIBLE"
           ],
-          "marketValue": 4010000
+          "marketValue": 5800000
         },
         {
           "id": "bf26-athletic-mg-18",
@@ -11235,7 +11235,7 @@
             "FINALIZACAO",
             "CABECEIO"
           ],
-          "marketValue": 4350000
+          "marketValue": 5220000
         },
         {
           "id": "bf26-athletic-mg-20",
@@ -11243,11 +11243,11 @@
           "nationality": "PT",
           "position": "ATA",
           "age": 29,
-          "strength": 65,
+          "strength": 61,
           "traits": [
             "CABECEIO"
           ],
-          "marketValue": 4040000
+          "marketValue": 2320000
         },
         {
           "id": "bf26-athletic-mg-21",
@@ -11255,12 +11255,12 @@
           "nationality": "CO",
           "position": "ATA",
           "age": 26,
-          "strength": 73,
+          "strength": 61,
           "traits": [
             "FINALIZACAO",
             "VELOCIDADE"
           ],
-          "marketValue": 8850000
+          "marketValue": 1890000
         },
         {
           "id": "bf26-athletic-mg-22",
@@ -11410,12 +11410,12 @@
           "nationality": "BR",
           "position": "ZAG",
           "age": 29,
-          "strength": 66,
+          "strength": 70,
           "traits": [
             "PASSE",
             "CABECEIO"
           ],
-          "marketValue": 4350000
+          "marketValue": 14500000
         },
         {
           "id": "bf26-ponte-preta-9",
@@ -11474,12 +11474,12 @@
           "nationality": "BR",
           "position": "MEI",
           "age": 33,
-          "strength": 63,
+          "strength": 57,
           "traits": [
             "DESARME",
             "ARMACAO"
           ],
-          "marketValue": 2250000
+          "marketValue": 870000
         },
         {
           "id": "bf26-ponte-preta-14",
@@ -11552,11 +11552,11 @@
           "nationality": "BR",
           "position": "ATA",
           "age": 35,
-          "strength": 68,
+          "strength": 70,
           "traits": [
             "VELOCIDADE"
           ],
-          "marketValue": 3230000
+          "marketValue": 2610000
         },
         {
           "id": "bf26-ponte-preta-20",
@@ -11679,12 +11679,12 @@
           "name": "André Dhominique",
           "nationality": "BR",
           "position": "LAT",
-          "age": 20,
-          "strength": 69,
+          "age": 23,
+          "strength": 63,
           "traits": [
             "DESARME"
           ],
-          "marketValue": 7840000
+          "marketValue": 3480000
         },
         {
           "id": "bf26-londrina-5",
@@ -11791,13 +11791,13 @@
           "name": "Lucas Marques",
           "nationality": "BR",
           "position": "MEI",
-          "age": 25,
-          "strength": 67,
+          "age": 31,
+          "strength": 60,
           "traits": [
             "DESARME",
             "DRIBLE"
           ],
-          "marketValue": 6030000
+          "marketValue": 1020000
         },
         {
           "id": "bf26-londrina-14",
@@ -11868,12 +11868,12 @@
           "name": "Bruno Santos",
           "nationality": "BR",
           "position": "ATA",
-          "age": 23,
+          "age": 33,
           "strength": 64,
           "traits": [
             "FINALIZACAO"
           ],
-          "marketValue": 5520000
+          "marketValue": 4060000
         },
         {
           "id": "bf26-londrina-20",
@@ -12006,12 +12006,12 @@
           "name": "Luiz Felipe",
           "nationality": "BR",
           "position": "LAT",
-          "age": 20,
-          "strength": 68,
+          "age": 29,
+          "strength": 60,
           "traits": [
             "PASSE"
           ],
-          "marketValue": 7330000
+          "marketValue": 1160000
         },
         {
           "id": "bf26-nautico-6",
@@ -12155,12 +12155,12 @@
           "name": "Jean Carlos",
           "nationality": "BR",
           "position": "MEI",
-          "age": 21,
-          "strength": 59,
+          "age": 34,
+          "strength": 63,
           "traits": [
             "DESARME"
           ],
-          "marketValue": 3680000
+          "marketValue": 2030000
         },
         {
           "id": "bf26-nautico-18",
@@ -12422,13 +12422,13 @@
           "name": "Lucas Lima",
           "nationality": "BR",
           "position": "MEI",
-          "age": 28,
-          "strength": 69,
+          "age": 35,
+          "strength": 68,
           "traits": [
             "PASSE",
             "ARMACAO"
           ],
-          "marketValue": 6900000
+          "marketValue": 1740000
         },
         {
           "id": "bf26-sao-bernardo-14",
@@ -12487,13 +12487,13 @@
           "name": "Felipe Rodrigues",
           "nationality": "BR",
           "position": "MEI",
-          "age": 22,
+          "age": 31,
           "strength": 62,
           "traits": [
             "PASSE",
             "ARMACAO"
           ],
-          "marketValue": 4730000
+          "marketValue": 2320000
         },
         {
           "id": "bf26-sao-bernardo-19",
@@ -12551,12 +12551,12 @@
           "name": "Felipe Garcia",
           "nationality": "BR",
           "position": "ATA",
-          "age": 29,
-          "strength": 70,
+          "age": 38,
+          "strength": 63,
           "traits": [
             "CABECEIO"
           ],
-          "marketValue": 5680000
+          "marketValue": 1160000
         },
         {
           "id": "bf26-sao-bernardo-24",
@@ -12735,7 +12735,7 @@
             "DESARME",
             "DRIBLE"
           ],
-          "marketValue": 4660000
+          "marketValue": 8700000
         },
         {
           "id": "bf26-paysandu-13",
@@ -12819,11 +12819,11 @@
           "nationality": "UY",
           "position": "ATA",
           "age": 27,
-          "strength": 60,
+          "strength": 64,
           "traits": [
             "FINALIZACAO"
           ],
-          "marketValue": 3530000
+          "marketValue": 4350000
         },
         {
           "id": "bf26-paysandu-20",
@@ -12947,12 +12947,12 @@
           "name": "Rafael Furlan",
           "nationality": "BR",
           "position": "LAT",
-          "age": 21,
-          "strength": 66,
+          "age": 32,
+          "strength": 58,
           "traits": [
             "PASSE"
           ],
-          "marketValue": 6390000
+          "marketValue": 870000
         },
         {
           "id": "bf26-amazonas-5",
@@ -13022,12 +13022,12 @@
           "name": "Diego Ivo",
           "nationality": "BR",
           "position": "ZAG",
-          "age": 28,
-          "strength": 55,
+          "age": 37,
+          "strength": 60,
           "traits": [
             "DESARME"
           ],
-          "marketValue": 2220000
+          "marketValue": 1450000
         },
         {
           "id": "bf26-amazonas-11",
@@ -13340,13 +13340,13 @@
           "name": "Guilherme",
           "nationality": "BR",
           "position": "ZAG",
-          "age": 26,
-          "strength": 60,
+          "age": 27,
+          "strength": 59,
           "traits": [
             "PASSE",
             "DESARME"
           ],
-          "marketValue": 3530000
+          "marketValue": 1450000
         },
         {
           "id": "bf26-ferroviaria-11",
@@ -13366,12 +13366,12 @@
           "name": "Igor",
           "nationality": "BR",
           "position": "MEI",
-          "age": 35,
+          "age": 22,
           "strength": 57,
           "traits": [
             "ARMACAO"
           ],
-          "marketValue": 1350000
+          "marketValue": 870000
         },
         {
           "id": "bf26-ferroviaria-13",
@@ -13444,12 +13444,12 @@
           "nationality": "PT",
           "position": "ATA",
           "age": 35,
-          "strength": 63,
+          "strength": 66,
           "traits": [
             "VELOCIDADE",
             "FINALIZACAO"
           ],
-          "marketValue": 2250000
+          "marketValue": 1450000
         },
         {
           "id": "bf26-ferroviaria-19",
@@ -13457,12 +13457,12 @@
           "nationality": "BR",
           "position": "ATA",
           "age": 31,
-          "strength": 56,
+          "strength": 62,
           "traits": [
             "DRIBLE",
             "FINALIZACAO"
           ],
-          "marketValue": 1900000
+          "marketValue": 2320000
         },
         {
           "id": "bf26-ferroviaria-20",
@@ -13622,12 +13622,12 @@
           "name": "Wellington Silva",
           "nationality": "BR",
           "position": "LAT",
-          "age": 28,
-          "strength": 56,
+          "age": 33,
+          "strength": 64,
           "traits": [
             "VELOCIDADE"
           ],
-          "marketValue": 2450000
+          "marketValue": 2610000
         },
         {
           "id": "bf26-volta-redonda-8",
@@ -13945,13 +13945,13 @@
           "name": "Maurício Antônio",
           "nationality": "BR",
           "position": "ZAG",
-          "age": 29,
+          "age": 34,
           "strength": 64,
           "traits": [
             "DESARME",
             "CABECEIO"
           ],
-          "marketValue": 3760000
+          "marketValue": 2320000
         },
         {
           "id": "bf26-guarani-8",
@@ -14023,13 +14023,13 @@
           "name": "Diego Torres",
           "nationality": "BR",
           "position": "MEI",
-          "age": 28,
-          "strength": 64,
+          "age": 22,
+          "strength": 55,
           "traits": [
             "PASSE",
             "FINALIZACAO"
           ],
-          "marketValue": 4860000
+          "marketValue": 150000
         },
         {
           "id": "bf26-guarani-14",
@@ -14370,12 +14370,12 @@
           "name": "Fernando Canesin",
           "nationality": "BR",
           "position": "MEI",
-          "age": 26,
-          "strength": 55,
+          "age": 34,
+          "strength": 65,
           "traits": [
             "DRIBLE"
           ],
-          "marketValue": 2220000
+          "marketValue": 2900000
         },
         {
           "id": "bf26-ituano-17",
@@ -14407,12 +14407,12 @@
           "name": "Bruno Mezenga",
           "nationality": "BR",
           "position": "ATA",
-          "age": 25,
-          "strength": 65,
+          "age": 38,
+          "strength": 64,
           "traits": [
             "FINALIZACAO"
           ],
-          "marketValue": 5230000
+          "marketValue": 1740000
         },
         {
           "id": "bf26-ituano-20",
@@ -14638,12 +14638,12 @@
           "nationality": "BR",
           "position": "MEI",
           "age": 32,
-          "strength": 61,
+          "strength": 60,
           "traits": [
             "ARMACAO",
             "DRIBLE"
           ],
-          "marketValue": 2970000
+          "marketValue": 870000
         },
         {
           "id": "bf26-brusque-13",
@@ -14740,11 +14740,11 @@
           "nationality": "BR",
           "position": "ATA",
           "age": 29,
-          "strength": 65,
+          "strength": 62,
           "traits": [
             "VELOCIDADE"
           ],
-          "marketValue": 4040000
+          "marketValue": 2900000
         },
         {
           "id": "bf26-brusque-21",
@@ -14778,12 +14778,12 @@
           "nationality": "BR",
           "position": "ATA",
           "age": 22,
-          "strength": 59,
+          "strength": 64,
           "traits": [
             "FINALIZACAO",
             "VELOCIDADE"
           ],
-          "marketValue": 3680000
+          "marketValue": 4060000
         },
         {
           "id": "bf26-brusque-24",
@@ -15072,13 +15072,13 @@
           "name": "João Marcos",
           "nationality": "BR",
           "position": "ATA",
-          "age": 22,
-          "strength": 57,
+          "age": 26,
+          "strength": 58,
           "traits": [
             "VELOCIDADE",
             "DRIBLE"
           ],
-          "marketValue": 3070000
+          "marketValue": 1160000
         },
         {
           "id": "bf26-figueirense-22",
@@ -15138,12 +15138,12 @@
           "nationality": "BR",
           "position": "GOL",
           "age": 33,
-          "strength": 68,
+          "strength": 63,
           "traits": [
             "DEFESA",
             "PASSE"
           ],
-          "marketValue": 3230000
+          "marketValue": 2900000
         },
         {
           "id": "bf26-botafogo-pb-2",
@@ -15287,13 +15287,13 @@
           "name": "Nenê",
           "nationality": "BR",
           "position": "MEI",
-          "age": 23,
-          "strength": 55,
+          "age": 25,
+          "strength": 71,
           "traits": [
             "ARMACAO",
             "PASSE"
           ],
-          "marketValue": 2520000
+          "marketValue": 1160000
         },
         {
           "id": "bf26-botafogo-pb-14",
@@ -15376,12 +15376,12 @@
           "nationality": "BR",
           "position": "ATA",
           "age": 27,
-          "strength": 63,
+          "strength": 67,
           "traits": [
             "DRIBLE",
             "CABECEIO"
           ],
-          "marketValue": 4500000
+          "marketValue": 3480000
         },
         {
           "id": "bf26-botafogo-pb-21",
@@ -15605,13 +15605,13 @@
           "name": "Igor Silva",
           "nationality": "BR",
           "position": "MEI",
-          "age": 31,
-          "strength": 65,
+          "age": 30,
+          "strength": 67,
           "traits": [
             "DESARME",
             "PASSE"
           ],
-          "marketValue": 4040000
+          "marketValue": 6960000
         },
         {
           "id": "bf26-ypiranga-rs-14",
@@ -15656,13 +15656,13 @@
           "name": "Alex Gonçalves",
           "nationality": "BR",
           "position": "ATA",
-          "age": 25,
-          "strength": 57,
+          "age": 36,
+          "strength": 61,
           "traits": [
             "FINALIZACAO",
             "VELOCIDADE"
           ],
-          "marketValue": 2700000
+          "marketValue": 1450000
         },
         {
           "id": "bf26-ypiranga-rs-18",
@@ -15835,13 +15835,13 @@
           "name": "Vitor Gabriel",
           "nationality": "BR",
           "position": "LAT",
-          "age": 19,
-          "strength": 63,
+          "age": 26,
+          "strength": 62,
           "traits": [
             "VELOCIDADE",
             "DESARME"
           ],
-          "marketValue": 5120000
+          "marketValue": 2320000
         },
         {
           "id": "bf26-caxias-7",
@@ -15925,13 +15925,13 @@
           "name": "Yann Rolim",
           "nationality": "BR",
           "position": "MEI",
-          "age": 24,
+          "age": 31,
           "strength": 60,
           "traits": [
             "PASSE",
             "DESARME"
           ],
-          "marketValue": 3530000
+          "marketValue": 1450000
         },
         {
           "id": "bf26-caxias-14",
@@ -15977,13 +15977,13 @@
           "name": "João Lucas",
           "nationality": "BR",
           "position": "MEI",
-          "age": 30,
-          "strength": 50,
+          "age": 28,
+          "strength": 68,
           "traits": [
             "PASSE",
             "DESARME"
           ],
-          "marketValue": 970000
+          "marketValue": 8700000
         },
         {
           "id": "bf26-caxias-18",
@@ -16678,13 +16678,13 @@
           "name": "Daniel Cruz",
           "nationality": "BR",
           "position": "ATA",
-          "age": 19,
-          "strength": 62,
+          "age": 25,
+          "strength": 64,
           "traits": [
             "FINALIZACAO",
             "DRIBLE"
           ],
-          "marketValue": 4730000
+          "marketValue": 2030000
         },
         {
           "id": "bf26-floresta-23",
@@ -16845,13 +16845,13 @@
           "name": "Rafael Costa",
           "nationality": "BR",
           "position": "ZAG",
-          "age": 26,
-          "strength": 55,
+          "age": 35,
+          "strength": 63,
           "traits": [
             "CABECEIO",
             "DESARME"
           ],
-          "marketValue": 2220000
+          "marketValue": 2610000
         },
         {
           "id": "bf26-anapolis-11",
@@ -17176,13 +17176,13 @@
           "name": "Ceará",
           "nationality": "BR",
           "position": "MEI",
-          "age": 27,
-          "strength": 57,
+          "age": 31,
+          "strength": 70,
           "traits": [
             "ARMACAO",
             "PASSE"
           ],
-          "marketValue": 2700000
+          "marketValue": 14500000
         },
         {
           "id": "bf26-maringa-12",
@@ -18164,7 +18164,7 @@
             "DRIBLE",
             "DESARME"
           ],
-          "marketValue": 3220000
+          "marketValue": 1740000
         },
         {
           "id": "bf26-inter-limeira-14",
@@ -18236,12 +18236,12 @@
           "nationality": "BR",
           "position": "ATA",
           "age": 34,
-          "strength": 63,
+          "strength": 60,
           "traits": [
             "FINALIZACAO",
             "DRIBLE"
           ],
-          "marketValue": 2250000
+          "marketValue": 1450000
         },
         {
           "id": "bf26-inter-limeira-20",
@@ -18366,13 +18366,13 @@
           "name": "Léo Duarte",
           "nationality": "BR",
           "position": "LAT",
-          "age": 28,
-          "strength": 58,
+          "age": 30,
+          "strength": 71,
           "traits": [
             "VELOCIDADE",
             "DESARME"
           ],
-          "marketValue": 2960000
+          "marketValue": 14500000
         },
         {
           "id": "bf26-barra-sc-5",
@@ -18403,13 +18403,13 @@
           "name": "Guilherme Lazaroni",
           "nationality": "BR",
           "position": "LAT",
-          "age": 23,
-          "strength": 54,
+          "age": 34,
+          "strength": 56,
           "traits": [
             "PASSE",
             "VELOCIDADE"
           ],
-          "marketValue": 2270000
+          "marketValue": 580000
         },
         {
           "id": "bf26-barra-sc-8",
@@ -18813,13 +18813,13 @@
           "name": "Luís Gustavo",
           "nationality": "BR",
           "position": "MEI",
-          "age": 25,
-          "strength": 63,
+          "age": 34,
+          "strength": 57,
           "traits": [
             "ARMACAO",
             "DRIBLE"
           ],
-          "marketValue": 4500000
+          "marketValue": 580000
         },
         {
           "id": "bf26-maranhao-15",
@@ -18969,12 +18969,12 @@
           "name": "Pedro Paulo",
           "nationality": "BR",
           "position": "GOL",
-          "age": 19,
-          "strength": 61,
+          "age": 32,
+          "strength": 59,
           "traits": [
             "DEFESA"
           ],
-          "marketValue": 4360000
+          "marketValue": 1160000
         },
         {
           "id": "bf26-abc-2",
@@ -19265,13 +19265,13 @@
           "name": "Marcelo Carné",
           "nationality": "BR",
           "position": "GOL",
-          "age": 21,
-          "strength": 54,
+          "age": 36,
+          "strength": 61,
           "traits": [
             "ARMACAO",
             "DEFESA"
           ],
-          "marketValue": 2270000
+          "marketValue": 2030000
         },
         {
           "id": "bf26-csa-2",
@@ -19329,13 +19329,13 @@
           "name": "Lucas Marques",
           "nationality": "BR",
           "position": "LAT",
-          "age": 19,
-          "strength": 58,
+          "age": 31,
+          "strength": 60,
           "traits": [
             "DESARME",
             "VELOCIDADE"
           ],
-          "marketValue": 3370000
+          "marketValue": 1020000
         },
         {
           "id": "bf26-csa-7",
@@ -19419,13 +19419,13 @@
           "name": "Yann Rolim",
           "nationality": "BR",
           "position": "MEI",
-          "age": 26,
-          "strength": 51,
+          "age": 31,
+          "strength": 60,
           "traits": [
             "PASSE",
             "FINALIZACAO"
           ],
-          "marketValue": 1420000
+          "marketValue": 1450000
         },
         {
           "id": "bf26-csa-14",
@@ -19483,13 +19483,13 @@
           "name": "Rodrigo Rodrigues",
           "nationality": "BR",
           "position": "ATA",
-          "age": 29,
-          "strength": 53,
+          "age": 30,
+          "strength": 63,
           "traits": [
             "CABECEIO",
             "VELOCIDADE"
           ],
-          "marketValue": 1390000
+          "marketValue": 2900000
         },
         {
           "id": "bf26-csa-19",
@@ -19848,13 +19848,13 @@
           "name": "Ricardo Friedrich",
           "nationality": "BR",
           "position": "GOL",
-          "age": 23,
-          "strength": 47,
+          "age": 33,
+          "strength": 62,
           "traits": [
             "DEFESA",
             "ARMACAO"
           ],
-          "marketValue": 940000
+          "marketValue": 1740000
         },
         {
           "id": "bf26-portuguesa-3",
@@ -19913,13 +19913,13 @@
           "name": "Caio Roque",
           "nationality": "BR",
           "position": "LAT",
-          "age": 27,
-          "strength": 57,
+          "age": 24,
+          "strength": 62,
           "traits": [
             "PASSE",
             "VELOCIDADE"
           ],
-          "marketValue": 2700000
+          "marketValue": 2320000
         },
         {
           "id": "bf26-portuguesa-8",
@@ -19974,13 +19974,13 @@
           "name": "Felipe Tontini",
           "nationality": "BR",
           "position": "MEI",
-          "age": 19,
-          "strength": 54,
+          "age": 31,
+          "strength": 58,
           "traits": [
             "PASSE",
             "VELOCIDADE"
           ],
-          "marketValue": 2270000
+          "marketValue": 1160000
         },
         {
           "id": "bf26-portuguesa-13",
@@ -20078,13 +20078,13 @@
           "name": "João Diogo",
           "nationality": "BR",
           "position": "ATA",
-          "age": 22,
-          "strength": 52,
+          "age": 27,
+          "strength": 55,
           "traits": [
             "FINALIZACAO",
             "VELOCIDADE"
           ],
-          "marketValue": 1820000
+          "marketValue": 290000
         },
         {
           "id": "bf26-portuguesa-21",
@@ -20158,12 +20158,12 @@
           "name": "João Lopes",
           "nationality": "BR",
           "position": "GOL",
-          "age": 28,
-          "strength": 54,
+          "age": 30,
+          "strength": 55,
           "traits": [
             "DEFESA"
           ],
-          "marketValue": 2000000
+          "marketValue": 580000
         },
         {
           "id": "bf26-portuguesa-rj-2",
@@ -20222,13 +20222,13 @@
           "name": "Bruno Santos",
           "nationality": "BR",
           "position": "LAT",
-          "age": 22,
-          "strength": 46,
+          "age": 33,
+          "strength": 64,
           "traits": [
             "PASSE",
             "VELOCIDADE"
           ],
-          "marketValue": 810000
+          "marketValue": 4060000
         },
         {
           "id": "bf26-portuguesa-rj-7",
@@ -20507,13 +20507,13 @@
           "name": "David Luís",
           "nationality": "BR",
           "position": "LAT",
-          "age": 20,
-          "strength": 57,
+          "age": 31,
+          "strength": 59,
           "traits": [
             "FINALIZACAO",
             "VELOCIDADE"
           ],
-          "marketValue": 3070000
+          "marketValue": 440000
         },
         {
           "id": "bf26-sao-jose-rs-5",
@@ -21481,13 +21481,13 @@
           "name": "Luiz Felipe",
           "nationality": "BR",
           "position": "MEI",
-          "age": 22,
-          "strength": 45,
+          "age": 29,
+          "strength": 60,
           "traits": [
             "FINALIZACAO",
             "PASSE"
           ],
-          "marketValue": 690000
+          "marketValue": 1160000
         },
         {
           "id": "bf26-manaus-16",
@@ -22002,13 +22002,13 @@
           "name": "Henrique Almeida",
           "nationality": "BR",
           "position": "ATA",
-          "age": 24,
-          "strength": 53,
+          "age": 35,
+          "strength": 64,
           "traits": [
             "FINALIZACAO",
             "VELOCIDADE"
           ],
-          "marketValue": 1790000
+          "marketValue": 1740000
         },
         {
           "id": "bf26-gama-15",
@@ -22121,13 +22121,13 @@
           "name": "Vitor Luiz",
           "nationality": "BR",
           "position": "GOL",
-          "age": 24,
-          "strength": 61,
+          "age": 30,
+          "strength": 55,
           "traits": [
             "DEFESA",
             "ARMACAO"
           ],
-          "marketValue": 3840000
+          "marketValue": 290000
         },
         {
           "id": "bf26-brasil-pelotas-2",
@@ -22159,13 +22159,13 @@
           "name": "Gabriel Araújo",
           "nationality": "BR",
           "position": "LAT",
-          "age": 29,
-          "strength": 50,
+          "age": 34,
+          "strength": 57,
           "traits": [
             "FINALIZACAO",
             "PASSE"
           ],
-          "marketValue": 970000
+          "marketValue": 580000
         },
         {
           "id": "bf26-brasil-pelotas-5",
@@ -22340,13 +22340,13 @@
           "name": "Thiago Santos",
           "nationality": "BR",
           "position": "ATA",
-          "age": 30,
-          "strength": 50,
+          "age": 37,
+          "strength": 61,
           "traits": [
             "FINALIZACAO",
             "CABECEIO"
           ],
-          "marketValue": 970000
+          "marketValue": 580000
         },
         {
           "id": "bf26-brasil-pelotas-19",
@@ -24314,13 +24314,13 @@
           "name": "Marcelo Carné",
           "nationality": "BR",
           "position": "GOL",
-          "age": 26,
-          "strength": 54,
+          "age": 36,
+          "strength": 61,
           "traits": [
             "DEFESA",
             "ARMACAO"
           ],
-          "marketValue": 2000000
+          "marketValue": 2030000
         },
         {
           "id": "bf26-velo-clube-4",
@@ -24388,13 +24388,13 @@
           "name": "Mateus Norton",
           "nationality": "BR",
           "position": "MEI",
-          "age": 23,
-          "strength": 54,
+          "age": 30,
+          "strength": 60,
           "traits": [
             "PASSE",
             "VELOCIDADE"
           ],
-          "marketValue": 2270000
+          "marketValue": 1740000
         },
         {
           "id": "bf26-velo-clube-10",
@@ -24518,13 +24518,13 @@
           "name": "João Lucas",
           "nationality": "BR",
           "position": "ATA",
-          "age": 29,
-          "strength": 57,
+          "age": 28,
+          "strength": 68,
           "traits": [
             "FINALIZACAO",
             "VELOCIDADE"
           ],
-          "marketValue": 2090000
+          "marketValue": 8700000
         },
         {
           "id": "bf26-velo-clube-20",

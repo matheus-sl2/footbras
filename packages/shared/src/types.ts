@@ -429,6 +429,7 @@ export interface LiveSessionState {
   halftimePaused: boolean;
   halftimeReadyManagerIds: string[];
   effectiveSpeed: MatchSpeed;
+  playerEnergies?: Record<string, number>;
 }
 
 export interface RoomState {

@@ -38,7 +38,16 @@ class TestWsClient {
           },
         });
       } else if (msg.type === 'live:tick' && this.latest) {
-        this.states.push({ ...this.latest, live: msg.live });
+        const energies = msg.live.playerEnergies ?? {};
+        const players = { ...this.latest.world.players };
+        for (const [pid, energy] of Object.entries(energies)) {
+          if (players[pid]) players[pid] = { ...players[pid]!, energy };
+        }
+        this.states.push({
+          ...this.latest,
+          live: msg.live,
+          world: { ...this.latest.world, players },
+        });
       } else if (msg.type === 'error') {
         this.errors.push({ code: msg.code, message: msg.message });
       }
@@ -259,6 +268,11 @@ describe('Integração Multiplayer WebSocket + Persistência SQLite', () => {
         12000,
       );
       expect(postMatch.world.currentRound).toBe(2);
+      // Verify stamina dropped on outfield starters who played 90 minutes (didn't stay stuck at 100%)
+      const flaStarterPlayed = postMatch.world.clubs['flamengo']!.lineup.find(
+        (id) => postMatch.world.players[id]?.position !== 'GOL',
+      )!;
+      expect(postMatch.world.players[flaStarterPlayed]!.energy).toBeLessThan(100);
       expect(Object.keys(postMatch.world.nationalTeams)).toHaveLength(8);
       expect(postMatch.world.roundLabels[2]).toContain('Estaduais');
 

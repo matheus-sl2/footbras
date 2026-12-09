@@ -143,6 +143,18 @@ export function finalizeRound(
     }
   }
 
+  const playedPlayerIds = new Set<string>();
+  for (const match of matchList) {
+    for (const id of match.home.onPitch) playedPlayerIds.add(id);
+    for (const id of match.home.usedBench) playedPlayerIds.add(id);
+    for (const id of match.home.sentOff) playedPlayerIds.add(id);
+    for (const id of match.home.injuredOut) playedPlayerIds.add(id);
+    for (const id of match.away.onPitch) playedPlayerIds.add(id);
+    for (const id of match.away.usedBench) playedPlayerIds.add(id);
+    for (const id of match.away.sentOff) playedPlayerIds.add(id);
+    for (const id of match.away.injuredOut) playedPlayerIds.add(id);
+  }
+
   for (const player of Object.values(world.players)) {
     if (player.suspendedMatches > 0) {
       player.suspendedMatches = Math.max(0, player.suspendedMatches - 1);
@@ -150,7 +162,9 @@ export function finalizeRound(
     if (player.injuredMatches > 0) {
       player.injuredMatches = Math.max(0, player.injuredMatches - 1);
     }
-    player.energy = Math.min(100, player.energy + 32);
+    // Players who played recover less than players who rested on the bench/reserves
+    const recovery = playedPlayerIds.has(player.id) ? 25 : 38;
+    player.energy = Math.min(100, Math.round((player.energy + recovery) * 10) / 10);
   }
 
   applyRoundFinances(world, matchList);

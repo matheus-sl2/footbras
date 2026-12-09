@@ -1232,7 +1232,9 @@ export class RoomManager {
       halftimePaused: false,
       halftimeReadyManagerIds: [],
       effectiveSpeed: this.computeEffectiveSpeed(room),
+      playerEnergies: {},
     };
+    room.live.playerEnergies = this.collectLivePlayerEnergies(room);
     for (const m of Object.values(room.managers)) {
       m.ready = false;
     }
@@ -1577,8 +1579,39 @@ export class RoomManager {
     };
   }
 
+  private collectLivePlayerEnergies(room: RoomState): Record<string, number> {
+    if (!room.live) return {};
+    const controlledClubIds = new Set(
+      Object.values(room.managers)
+        .map((m) => m.clubId)
+        .filter((id): id is string => Boolean(id)),
+    );
+    const controlledNtIds = new Set(
+      Object.values(room.managers)
+        .map((m) => m.nationalTeamId)
+        .filter((id): id is string => Boolean(id)),
+    );
+
+    const energies: Record<string, number> = {};
+    for (const match of Object.values(room.live.matches)) {
+      const relevant = match.isNationalMatch
+        ? controlledNtIds.has(match.home.clubId) || controlledNtIds.has(match.away.clubId)
+        : controlledClubIds.has(match.home.clubId) || controlledClubIds.has(match.away.clubId);
+      if (!relevant) continue;
+
+      for (const team of [match.home, match.away]) {
+        for (const pid of [...team.onPitch, ...team.bench]) {
+          const p = room.world.players[pid];
+          if (p) energies[pid] = Math.round(p.energy);
+        }
+      }
+    }
+    return energies;
+  }
+
   private broadcastLiveTick(room: RoomState): void {
     if (!room.live) return;
+    room.live.playerEnergies = this.collectLivePlayerEnergies(room);
     const roomSockets = this.sockets.get(room.code);
     if (!roomSockets) return;
     const payload = JSON.stringify({
