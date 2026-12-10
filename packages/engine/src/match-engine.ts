@@ -747,16 +747,17 @@ export function stepMatchMinute(
   const tryCard = (side: 'home' | 'away', club: TeamLike, team: MatchTeamLiveState) => {
     const cardProb =
       team.tactics.marking === 'PESADA'
-        ? 0.036
+        ? 0.022
         : team.tactics.marking === 'NORMAL'
-          ? 0.022
-          : 0.013;
+          ? 0.014
+          : 0.008;
     if (!rng.chance(cardProb)) return;
 
     const offender = pickCardCandidate(team.onPitch, players, rng);
     if (!offender) return;
 
-    if (rng.chance(0.055)) {
+    // Direct red card is rare (~2.2% of card events)
+    if (rng.chance(0.022)) {
       const offIdx = team.onPitch.indexOf(offender.id);
       if (offIdx !== -1) team.onPitch[offIdx] = '';
       team.sentOff.push(offender.id);
@@ -774,6 +775,8 @@ export function stepMatchMinute(
     }
 
     if (team.yellowCarded.includes(offender.id)) {
+      // Booked players play more cautiously — only 45% of repeat foul events result in a 2nd yellow
+      if (!rng.chance(0.45)) return;
       const offIdx = team.onPitch.indexOf(offender.id);
       if (offIdx !== -1) team.onPitch[offIdx] = '';
       team.sentOff.push(offender.id);

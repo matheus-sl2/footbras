@@ -1,6 +1,8 @@
 import {
   ArrowLeftRight,
+  BookmarkCheck,
   Flame,
+  FolderOpen,
   Smile,
   Wand2,
   X,
@@ -310,6 +312,9 @@ export interface FifaSquadBoardProps {
   onPromoteToOpenSlot?: (playerId: string, target: 'LINEUP' | 'BENCH') => void;
   onUpdateTactics: (partial: Partial<ClubTactics>) => void;
   onAutoLineup?: () => void;
+  hasSavedPreset?: boolean;
+  onSavePreset?: () => void;
+  onLoadPreset?: () => void;
   trainingFocus?: TrainingFocus;
   captainId?: string | null;
   penaltyTakerId?: string | null;
@@ -340,6 +345,9 @@ export function FifaSquadBoard({
   onPromoteToOpenSlot,
   onUpdateTactics,
   onAutoLineup,
+  hasSavedPreset = false,
+  onSavePreset,
+  onLoadPreset,
   trainingFocus = 'EQUILIBRADO',
   captainId = null,
   penaltyTakerId = null,
@@ -544,19 +552,51 @@ export function FifaSquadBoard({
               SUBS {substitutionsMade}/{maxSubstitutions}
             </span>
           ) : (
-            onAutoLineup && (
-              <button
-                type="button"
-                onClick={() => {
-                  onSelectPlayer(null);
-                  onAutoLineup();
-                }}
-                className="inline-flex items-center gap-1 rounded-lg bg-lime-300 px-2.5 py-1 text-[11px] font-black text-slate-950 hover:bg-lime-200 cursor-pointer"
-              >
-                <Wand2 className="h-3.5 w-3.5" />
-                Auto-escalar
-              </button>
-            )
+            <div className="flex flex-wrap items-center gap-1.5">
+              {onSavePreset && (
+                <button
+                  type="button"
+                  onClick={onSavePreset}
+                  className="inline-flex items-center gap-1 rounded-lg border border-sky-400/50 bg-sky-500/15 px-2.5 py-1 text-[11px] font-bold text-sky-200 hover:bg-sky-500/25 cursor-pointer"
+                  title="Salvar a formação, titulares e banco atuais como padrão"
+                >
+                  <BookmarkCheck className="h-3.5 w-3.5" />
+                  Salvar Padrão
+                </button>
+              )}
+              {onLoadPreset && (
+                <button
+                  type="button"
+                  disabled={!hasSavedPreset}
+                  onClick={() => {
+                    onSelectPlayer(null);
+                    onLoadPreset();
+                  }}
+                  className="inline-flex items-center gap-1 rounded-lg border border-amber-400/50 bg-amber-500/15 px-2.5 py-1 text-[11px] font-bold text-amber-200 hover:bg-amber-500/25 disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer"
+                  title={
+                    hasSavedPreset
+                      ? 'Carregar sua escalação padrão salva'
+                      : 'Salve uma escalação padrão primeiro'
+                  }
+                >
+                  <FolderOpen className="h-3.5 w-3.5" />
+                  Carregar Padrão
+                </button>
+              )}
+              {onAutoLineup && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onSelectPlayer(null);
+                    onAutoLineup();
+                  }}
+                  className="inline-flex items-center gap-1 rounded-lg bg-lime-300 px-2.5 py-1 text-[11px] font-black text-slate-950 hover:bg-lime-200 cursor-pointer"
+                >
+                  <Wand2 className="h-3.5 w-3.5" />
+                  Auto-escalar
+                </button>
+              )}
+            </div>
           )}
         </div>
       </div>
@@ -644,7 +684,7 @@ export function FifaSquadBoard({
             <div className="space-y-2">
               <div className="flex items-center justify-between border-b border-[#1f3560] pb-1">
                 <h3 className="text-xs font-black tracking-wider uppercase text-lime-300">
-                  RESERVAS ({benchPlayers.length}/{mode === 'LIVE' ? benchPlayers.length : 7})
+                  RESERVAS ({benchPlayers.length}/{mode === 'LIVE' ? benchPlayers.length : 8})
                 </h3>
                 {mode === 'LIVE' && (
                   <span className="text-[11px] text-slate-400">
@@ -759,8 +799,8 @@ export function FifaSquadBoard({
                     );
                   })}
 
-                  {/* Open bench slot when bench has fewer than 7 players in PREMATCH */}
-                  {mode === 'PREMATCH' && benchPlayers.length < 7 && onPromoteToOpenSlot && (
+                  {/* Open bench slot when bench has fewer than 8 players in PREMATCH */}
+                  {mode === 'PREMATCH' && benchPlayers.length < 8 && onPromoteToOpenSlot && (
                     <button
                       type="button"
                       onDragOver={(e) => {
@@ -847,7 +887,7 @@ export function FifaSquadBoard({
                         <p className="mt-1 truncate text-[11px] font-bold text-slate-200">
                           {p.name}
                         </p>
-                        {!unavailable && benchPlayers.length < 7 && onPromoteToOpenSlot && (
+                        {!unavailable && benchPlayers.length < 8 && onPromoteToOpenSlot && (
                           <span
                             role="button"
                             tabIndex={0}

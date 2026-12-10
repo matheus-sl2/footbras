@@ -943,10 +943,17 @@ export function runAITransfers(
   const domesticAiClubs = aiClubs.filter((c) => !c.isForeign);
   const aiBuyerPool = domesticAiClubs.length >= 6 ? domesticAiClubs : aiClubs;
 
+  const offersThisRoundByHumanClub = new Set<string>();
+
   for (const player of humanListedPlayers) {
     const sellerClub = world.clubs[player.clubId!];
     if (!sellerClub) continue;
+    if (offersThisRoundByHumanClub.has(sellerClub.id)) continue;
     if (getClubPlayers(sellerClub.id, world.players).length <= MIN_SQUAD_SIZE) continue;
+
+    // Wait at least 2 full rounds after listing so bids don't appear immediately on the very next round
+    const listedSince = player.listedSinceRound ?? world.currentRound;
+    if (world.currentRound - listedSince < 2) continue;
 
     // Skip if already has a pending offer from an AI club for this player
     const alreadyHasAiBid = Object.values(world.offers).some(
@@ -957,8 +964,14 @@ export function runAITransfers(
     );
     if (alreadyHasAiBid) continue;
 
-    // 45% chance per round for a listed player to attract an AI club bid
-    if (!rng.chance(0.45)) continue;
+    // Realistic interest chance (~14% per round after cooldown, slightly higher for young/strong players)
+    const interestChance =
+      player.age <= 24 && player.strength >= 65
+        ? 0.2
+        : player.strength <= 52
+          ? 0.08
+          : 0.14;
+    if (!rng.chance(interestChance)) continue;
 
     // Find an AI club that can afford the player and matches roughly the player's level
     const desiredAmount = Math.max(
@@ -986,6 +999,7 @@ export function runAITransfers(
 
     if (!buyer) continue;
 
+    offersThisRoundByHumanClub.add(sellerClub.id);
     buyer.reservedFunds += desiredAmount;
     const offerId = `off-ai-${world.seasonYear}-r${world.currentRound}-${Object.keys(world.offers).length + 1}`;
     world.offers[offerId] = {

@@ -39,6 +39,8 @@ export type ClientMessage =
   | { type: 'lobby:start_game' }
   | { type: 'club:update_lineup'; lineup: string[]; bench: string[] }
   | { type: 'club:auto_lineup' }
+  | { type: 'club:save_preset' }
+  | { type: 'club:load_preset' }
   | { type: 'club:update_tactics'; tactics: ClubTactics }
   | { type: 'club:set_training'; focus: TrainingFocus }
   | {

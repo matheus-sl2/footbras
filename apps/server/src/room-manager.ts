@@ -431,6 +431,82 @@ export class RoomManager {
         break;
       }
 
+      case 'club:save_preset': {
+        if (!manager.clubId || room.phase !== 'BETWEEN_ROUNDS') return;
+        const club = room.world.clubs[manager.clubId];
+        if (!club) return;
+        club.savedPreset = {
+          lineup: [...club.lineup],
+          bench: [...club.bench],
+          tactics: { ...club.tactics },
+        };
+        this.sendToast(
+          code,
+          managerId,
+          'success',
+          `⭐ Escalação predefinida salva (${club.tactics.formation})!`,
+        );
+        this.patchAndScheduleSave(room, { clubIds: [club.id] });
+        break;
+      }
+
+      case 'club:load_preset': {
+        if (!manager.clubId || room.phase !== 'BETWEEN_ROUNDS') return;
+        const club = room.world.clubs[manager.clubId];
+        if (!club) return;
+        if (!club.savedPreset) {
+          return this.sendError(
+            code,
+            managerId,
+            'NO_PRESET',
+            'Você ainda não salvou uma escalação predefinida.',
+          );
+        }
+        const preset = club.savedPreset;
+        club.tactics = { ...preset.tactics };
+
+        const keptLineup = preset.lineup.filter((id) => {
+          const p = room.world.players[id];
+          return p && p.clubId === club.id;
+        });
+        const keptBench = preset.bench.filter((id) => {
+          const p = room.world.players[id];
+          return p && p.clubId === club.id && !keptLineup.includes(id);
+        });
+
+        if (keptLineup.length < 11) {
+          const used = new Set([...keptLineup, ...keptBench]);
+          const extras = Object.values(room.world.players)
+            .filter(
+              (p) =>
+                p.clubId === club.id &&
+                !used.has(p.id) &&
+                p.suspendedMatches === 0 &&
+                p.injuredMatches === 0,
+            )
+            .sort((a, b) => b.strength - a.strength);
+          while (keptLineup.length < 11 && keptBench.length > 0) {
+            keptLineup.push(keptBench.shift()!);
+          }
+          for (const ex of extras) {
+            if (keptLineup.length >= 11) break;
+            keptLineup.push(ex.id);
+          }
+        }
+
+        club.lineup = keptLineup.slice(0, 11);
+        club.bench = keptBench.slice(0, 8);
+        manager.ready = false;
+        this.sendToast(
+          code,
+          managerId,
+          'success',
+          `📋 Escalação predefinida carregada (${club.tactics.formation})!`,
+        );
+        this.patchAndScheduleSave(room, { clubIds: [club.id], managers: true });
+        break;
+      }
+
       case 'club:update_tactics': {
         if (!manager.clubId || room.phase !== 'BETWEEN_ROUNDS') return;
         const club = room.world.clubs[manager.clubId];
@@ -787,6 +863,7 @@ export class RoomManager {
           );
         }
         player.listedForSale = msg.listed;
+        player.listedSinceRound = msg.listed ? room.world.currentRound : undefined;
         this.patchAndScheduleSave(room, { playerIds: [player.id] });
         break;
       }

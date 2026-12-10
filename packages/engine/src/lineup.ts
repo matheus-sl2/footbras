@@ -261,7 +261,7 @@ function pickLineupFromPool(
 
   return {
     lineup: arrangedLineup,
-    bench: benchCandidates.slice(0, 7).map((p) => p.id),
+    bench: benchCandidates.slice(0, 8).map((p) => p.id),
   };
 }
 
@@ -399,7 +399,7 @@ export function ensureValidLineup(
 
   if (validExistingLineup.length === 11 && hasLineupGk) {
     club.lineup = validExistingLineup;
-    club.bench = validExistingBench.slice(0, 7);
+    club.bench = validExistingBench.slice(0, 8);
   } else {
     const auto = autoPickLineup(club, world.players);
     club.lineup = auto.lineup;
@@ -421,10 +421,10 @@ export function validateLineupChange(
       reason: `A escalação titular precisa ter exatamente 11 jogadores (enviados: ${lineup.length}).`,
     };
   }
-  if (bench.length > 7) {
+  if (bench.length > 8) {
     return {
       ok: false,
-      reason: 'O banco de reservas comporta no máximo 7 jogadores.',
+      reason: 'O banco de reservas comporta no máximo 8 jogadores.',
     };
   }
 
@@ -605,8 +605,8 @@ export function validateNationalLineupChange(
       reason: 'A escalação titular precisa ter exatamente 11 jogadores.',
     };
   }
-  if (bench.length > 7) {
-    return { ok: false, reason: 'O banco comporta no máximo 7 jogadores.' };
+  if (bench.length > 8) {
+    return { ok: false, reason: 'O banco comporta no máximo 8 jogadores.' };
   }
   const squadSet = new Set(team.squadPlayerIds);
   const seen = new Set<string>();

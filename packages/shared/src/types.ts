@@ -76,6 +76,7 @@ export interface Player {
   suspendedMatches: number;
   injuredMatches: number;
   listedForSale: boolean;
+  listedSinceRound?: number;
   goalsSeason: number;
   assistsSeason: number;
   isYouthAcademy?: boolean;
@@ -160,6 +161,11 @@ export interface Club {
   trainingFocus?: TrainingFocus;
   captainId?: string | null;
   penaltyTakerId?: string | null;
+  savedPreset?: {
+    lineup: string[];
+    bench: string[];
+    tactics: ClubTactics;
+  } | null;
   lastTicketRevenue: number;
   lastWagesPaid: number;
 }

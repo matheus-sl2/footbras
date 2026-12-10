@@ -82,7 +82,7 @@ export function SquadTab({ room, onSend }: SquadTabProps) {
     onSend({
       type: 'club:update_lineup',
       lineup: newLineup,
-      bench: newBench.slice(0, 7),
+      bench: newBench.slice(0, 8),
     });
     setSelectedId(null);
   };
@@ -161,7 +161,7 @@ export function SquadTab({ room, onSend }: SquadTabProps) {
     const newBench = club.bench.filter((id) => id !== player.id);
     if (target === 'LINEUP' && newLineup.length < 11) {
       newLineup.push(player.id);
-    } else if (target === 'BENCH' && newBench.length < 7) {
+    } else if (target === 'BENCH' && newBench.length < 8) {
       newBench.push(player.id);
     }
     commitLineup(newLineup, newBench);
@@ -279,6 +279,15 @@ export function SquadTab({ room, onSend }: SquadTabProps) {
         onAutoLineup={() => {
           setLocalError(null);
           onSend({ type: 'club:auto_lineup' });
+        }}
+        hasSavedPreset={Boolean(club.savedPreset)}
+        onSavePreset={() => {
+          setLocalError(null);
+          onSend({ type: 'club:save_preset' });
+        }}
+        onLoadPreset={() => {
+          setLocalError(null);
+          onSend({ type: 'club:load_preset' });
         }}
       />
     </div>
