@@ -299,6 +299,7 @@ export interface FifaSquadBoardProps {
   secondaryColor: string;
   selectedPlayerId: string | null;
   yellowCardedIds?: string[];
+  injuredIds?: string[];
   sentOffCount?: number;
   substitutionsMade?: number;
   maxSubstitutions?: number;
@@ -328,6 +329,7 @@ export function FifaSquadBoard({
   secondaryColor,
   selectedPlayerId,
   yellowCardedIds = [],
+  injuredIds = [],
   sentOffCount = 0,
   substitutionsMade = 0,
   maxSubstitutions = 5,
@@ -630,6 +632,7 @@ export function FifaSquadBoard({
               hoveredPlayerId={hoveredId}
               captainId={captainId}
               yellowCardedIds={yellowCardedIds}
+              injuredIds={injuredIds}
               sentOffCount={sentOffCount}
               onSlotClick={handlePitchClick}
               onSlotHover={(_idx, p) => setHoveredId(p?.id ?? null)}
@@ -651,7 +654,7 @@ export function FifaSquadBoard({
                 )}
               </div>
 
-              {benchPlayers.length === 0 ? (
+              {benchPlayers.length === 0 && !(mode === 'PREMATCH' && onPromoteToOpenSlot) ? (
                 <p className="rounded-lg bg-[#0a1834] border border-[#1d3159] p-3 text-center text-xs text-slate-400">
                   Sem jogadores no banco de reservas.
                 </p>
@@ -673,6 +676,19 @@ export function FifaSquadBoard({
                           if (disabled) return;
                           e.dataTransfer.setData('text/plain', p.id);
                           e.dataTransfer.effectAllowed = 'move';
+                        }}
+                        onDragOver={(e) => {
+                          if (mode !== 'PREMATCH') return;
+                          e.preventDefault();
+                          e.dataTransfer.dropEffect = 'move';
+                        }}
+                        onDrop={(e) => {
+                          if (mode !== 'PREMATCH') return;
+                          e.preventDefault();
+                          const sourceId = e.dataTransfer.getData('text/plain');
+                          if (sourceId && sourceId !== p.id) {
+                            onSwapOrSub(sourceId, p.id);
+                          }
                         }}
                         onClick={() => handleCardClick(p, 'BENCH')}
                         className={`flex flex-col justify-between rounded-lg border p-2 text-left transition disabled:opacity-40 cursor-pointer ${
@@ -734,6 +750,41 @@ export function FifaSquadBoard({
                       </button>
                     );
                   })}
+
+                  {/* Open bench slot when bench has fewer than 7 players in PREMATCH */}
+                  {mode === 'PREMATCH' && benchPlayers.length < 7 && onPromoteToOpenSlot && (
+                    <button
+                      type="button"
+                      onDragOver={(e) => {
+                        e.preventDefault();
+                        e.dataTransfer.dropEffect = 'move';
+                      }}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        const sourceId = e.dataTransfer.getData('text/plain');
+                        if (sourceId && reserveIds.includes(sourceId)) {
+                          onPromoteToOpenSlot(sourceId, 'BENCH');
+                        }
+                      }}
+                      onClick={() => {
+                        if (selectedPlayerId && reserveIds.includes(selectedPlayerId)) {
+                          onPromoteToOpenSlot(selectedPlayerId, 'BENCH');
+                        }
+                      }}
+                      className={`flex flex-col items-center justify-center rounded-lg border-2 border-dashed p-2 text-center min-h-[76px] transition ${
+                        selectedPlayerId && reserveIds.includes(selectedPlayerId)
+                          ? 'border-lime-300 bg-lime-300/15 text-lime-200 cursor-pointer hover:bg-lime-300/25'
+                          : 'border-[#243b6b] bg-[#08142c]/70 text-slate-400'
+                      }`}
+                    >
+                      <span className="text-sm font-black">+ Vaga</span>
+                      <span className="text-[10px]">
+                        {selectedPlayerId && reserveIds.includes(selectedPlayerId)
+                          ? 'Clique p/ colocar no banco'
+                          : 'Arraste um não relacionado'}
+                      </span>
+                    </button>
+                  )}
                 </div>
               )}
             </div>
@@ -788,6 +839,26 @@ export function FifaSquadBoard({
                         <p className="mt-1 truncate text-[11px] font-bold text-slate-200">
                           {p.name}
                         </p>
+                        {!unavailable && benchPlayers.length < 7 && onPromoteToOpenSlot && (
+                          <span
+                            role="button"
+                            tabIndex={0}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onPromoteToOpenSlot(p.id, 'BENCH');
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                onPromoteToOpenSlot(p.id, 'BENCH');
+                              }
+                            }}
+                            className="mt-1 inline-block rounded bg-emerald-500/20 border border-emerald-400/40 px-1.5 py-0.5 text-[9px] font-black text-emerald-300 hover:bg-emerald-500/35"
+                          >
+                            + Banco
+                          </span>
+                        )}
                         {unavailable && (
                           <span className="block text-[9px] font-bold text-rose-300">
                             {p.injuredMatches > 0

@@ -97,12 +97,19 @@ export function LiveMatchScreen({ room, onSend }: LiveMatchScreenProps) {
     myTeamLive?.tactics.marking,
   ]);
 
-  // Automatically open the FIFA tactical board at halftime
+  // Automatically open the FIFA tactical board at halftime or when auto-paused (red card / injury)
   useEffect(() => {
     if (live?.halftimePaused && myTeamLive) {
       setShowSubPanel(true);
     }
   }, [live?.halftimePaused, Boolean(myTeamLive)]);
+
+  const pausedByMeNow = Boolean(viewer && live?.pausedBy.includes(viewer.id));
+  useEffect(() => {
+    if (pausedByMeNow && myTeamLive) {
+      setShowSubPanel(true);
+    }
+  }, [pausedByMeNow, Boolean(myTeamLive)]);
 
   // Trigger lightweight Web Audio match SFX (whistle, goal, red card) on new live events
   const lastFixtureRef = useRef<string | null>(null);
@@ -436,6 +443,7 @@ export function LiveMatchScreen({ room, onSend }: LiveMatchScreenProps) {
           secondaryColor={myControlledEntity?.secondaryColor ?? '#FFFFFF'}
           selectedPlayerId={selectedLiveId}
           yellowCardedIds={myTeamLive.yellowCarded}
+          injuredIds={myTeamLive.injuredOut}
           sentOffCount={myTeamLive.sentOff.length}
           substitutionsMade={myTeamLive.substitutionsMade}
           maxSubstitutions={5}

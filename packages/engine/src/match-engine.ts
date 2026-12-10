@@ -818,13 +818,17 @@ export function stepMatchMinute(
     if (injured && injured.position !== 'GOL') {
       injured.injuredMatches = rng.int(1, 3);
       team.injuredOut.push(injured.id);
-      if (team.substitutionsMade < 5 && team.bench.length > 0) {
+      const isAiSide = side === 'home' ? aiManagedSides.home : aiManagedSides.away;
+      if (isAiSide && team.substitutionsMade < 5 && team.bench.length > 0) {
         const sub = team.bench
           .map((id) => players[id])
           .find((p): p is Player => Boolean(p) && p.position !== 'GOL');
         if (sub) {
           applyLiveSubstitution(match, side, injured.id, sub.id, club.name, players);
         }
+      } else if (!isAiSide && team.substitutionsMade < 5 && team.bench.length > 0) {
+        // Human manager: keep injured player highlighted on pitch so the paused manager picks the sub
+        injured.energy = 15;
       } else {
         const injIdx = team.onPitch.indexOf(injured.id);
         if (injIdx !== -1) team.onPitch[injIdx] = '';
@@ -835,7 +839,7 @@ export function stepMatchMinute(
         side,
         clubId: club.id,
         playerId: injured.id,
-        text: `🚑 Lesão! ${injured.name} (${club.shortName}) deixou o gramado machucado.`,
+        text: `🚑 Lesão! ${injured.name} (${club.shortName}) se machucou em campo!`,
       });
     }
   }

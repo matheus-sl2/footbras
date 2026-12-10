@@ -15,6 +15,7 @@ interface TacticalPitchProps {
   hoveredPlayerId?: string | null;
   captainId?: string | null;
   yellowCardedIds?: string[];
+  injuredIds?: string[];
   sentOffCount?: number;
   onSlotClick: (slotIndex: number, player: Player | null) => void;
   onSlotHover?: (slotIndex: number, player: Player | null) => void;
@@ -105,6 +106,7 @@ export function TacticalPitch({
   hoveredPlayerId = null,
   captainId = null,
   yellowCardedIds = [],
+  injuredIds = [],
   sentOffCount = 0,
   onSlotClick,
   onSlotHover,
@@ -113,6 +115,7 @@ export function TacticalPitch({
   const [dragOverSlot, setDragOverSlot] = useState<number | null>(null);
   const layout = FORMATION_LAYOUT[formation];
   const yellowSet = new Set(yellowCardedIds);
+  const injuredSet = new Set(injuredIds);
 
   return (
     <div
@@ -243,6 +246,7 @@ export function TacticalPitch({
           : null;
         const delta = player ? computeEffectiveDelta(player, slot.position) : 0;
         const hasYellow = Boolean(player && yellowSet.has(player.id));
+        const isInjuredOnPitch = Boolean(player && injuredSet.has(player.id));
 
         return (
           <button
@@ -328,7 +332,14 @@ export function TacticalPitch({
                       isGoalkeeper={slot.position === 'GOL'}
                       size={34}
                     />
-                    {compat && compat.fit !== 'NATURAL' && (
+                    {isInjuredOnPitch ? (
+                      <span
+                        className="absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-rose-600 text-[9px] font-black text-white shadow-md ring-1 ring-white"
+                        title="Jogador lesionado! Substitua-o."
+                      >
+                        +
+                      </span>
+                    ) : compat && compat.fit !== 'NATURAL' && (
                       <span
                         className={`absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 flex h-4 w-4 items-center justify-center rounded-full text-[10px] font-black shadow-md ring-1 ring-slate-950 ${
                           compat.fit === 'OUT_OF_POS'

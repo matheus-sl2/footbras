@@ -1530,6 +1530,7 @@ export class RoomManager {
     const isInstant = room.live.effectiveSpeed === 'INSTANT';
     const steps = isInstant ? 90 : 1;
     let reachedHalftime = false;
+    let autoPaused = false;
 
     for (let s = 0; s < steps; s++) {
       let anyUnfinished = false;
@@ -1543,13 +1544,42 @@ export class RoomManager {
           ? room.world.nationalTeams[match.away.clubId]!
           : room.world.clubs[match.away.clubId]!;
         const humanSet = match.isNationalMatch ? humanNtIds : humanClubIds;
+        const prevEventsLen = match.events.length;
         stepMatchMinute(match, home, away, room.world.players, rng, {
           home: !humanSet.has(home.id),
           away: !humanSet.has(away.id),
         });
+
+        // Auto-pause immediately if a human manager's player gets sent off or injured
+        if (!isInstant && !match.finished && match.events.length > prevEventsLen) {
+          const newEvents = match.events.slice(prevEventsLen);
+          for (const ev of newEvents) {
+            if (ev.type !== 'RED_CARD' && ev.type !== 'INJURY') continue;
+            if (!ev.clubId) continue;
+            const affectedMgr = Object.values(room.managers).find((m) => {
+              if (m.aiTakeover || !m.connected) return false;
+              const managedId = match.isNationalMatch ? m.nationalTeamId : m.clubId;
+              return managedId === ev.clubId;
+            });
+            if (affectedMgr) {
+              if (!room.live.pausedBy.includes(affectedMgr.id)) {
+                room.live.pausedBy.push(affectedMgr.id);
+              }
+              autoPaused = true;
+              this.sendToast(
+                code,
+                affectedMgr.id,
+                'warning',
+                ev.type === 'RED_CARD'
+                  ? '🟥 Expulsão no seu time! Partida pausada para você ajustar o esquema.'
+                  : '🚑 Jogador lesionado no seu time! Partida pausada para você fazer substituição.',
+              );
+            }
+          }
+        }
       }
 
-      if (!anyUnfinished) break;
+      if (!anyUnfinished || autoPaused) break;
 
       const sample = Object.values(room.live.matches)[0];
       if (!isInstant && sample && sample.minute === 45) {
@@ -1575,7 +1605,7 @@ export class RoomManager {
     }
 
     this.broadcastLiveTick(room);
-    if (!reachedHalftime) {
+    if (!reachedHalftime && !autoPaused) {
       this.restartLiveTimer(room);
     }
   }
