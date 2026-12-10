@@ -133,12 +133,24 @@ export interface TopScorerRow {
   strength: number;
 }
 
+function toClubIdSet(filter?: Set<string> | string[] | null): Set<string> | null {
+  if (!filter) return null;
+  if (filter instanceof Set) return filter.size > 0 ? filter : null;
+  return filter.length > 0 ? new Set(filter) : null;
+}
+
 export function computeTopScorers(
   world: WorldState,
   limit = 15,
+  clubIdsFilter?: Set<string> | string[] | null,
 ): TopScorerRow[] {
+  const allowedClubs = toClubIdSet(clubIdsFilter);
   return Object.values(world.players)
-    .filter((p: Player) => p.goalsSeason > 0)
+    .filter(
+      (p: Player) =>
+        p.goalsSeason > 0 &&
+        (!allowedClubs || (p.clubId !== null && allowedClubs.has(p.clubId))),
+    )
     .sort((a, b) => {
       if (b.goalsSeason !== a.goalsSeason) return b.goalsSeason - a.goalsSeason;
       if (b.assistsSeason !== a.assistsSeason) return b.assistsSeason - a.assistsSeason;
@@ -164,9 +176,15 @@ export function computeTopScorers(
 export function computeTopAssisters(
   world: WorldState,
   limit = 15,
+  clubIdsFilter?: Set<string> | string[] | null,
 ): TopScorerRow[] {
+  const allowedClubs = toClubIdSet(clubIdsFilter);
   return Object.values(world.players)
-    .filter((p: Player) => p.assistsSeason > 0)
+    .filter(
+      (p: Player) =>
+        p.assistsSeason > 0 &&
+        (!allowedClubs || (p.clubId !== null && allowedClubs.has(p.clubId))),
+    )
     .sort((a, b) => {
       if (b.assistsSeason !== a.assistsSeason) return b.assistsSeason - a.assistsSeason;
       if (b.goalsSeason !== a.goalsSeason) return b.goalsSeason - a.goalsSeason;
@@ -196,9 +214,16 @@ export interface GoldenBallRow extends TopScorerRow {
 export function computeGoldenBallRanking(
   world: WorldState,
   limit = 15,
+  clubIdsFilter?: Set<string> | string[] | null,
 ): GoldenBallRow[] {
+  const allowedClubs = toClubIdSet(clubIdsFilter);
   return Object.values(world.players)
-    .filter((p: Player) => p.clubId !== null && (p.goalsSeason > 0 || p.assistsSeason > 0))
+    .filter(
+      (p: Player) =>
+        p.clubId !== null &&
+        (p.goalsSeason > 0 || p.assistsSeason > 0) &&
+        (!allowedClubs || allowedClubs.has(p.clubId)),
+    )
     .map((p) => {
       const club = p.clubId ? world.clubs[p.clubId] : undefined;
       const divBonus = club?.division === 'A' ? 8 : club?.division === 'B' ? 3 : 0;

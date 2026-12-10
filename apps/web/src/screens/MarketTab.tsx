@@ -22,6 +22,12 @@ export function MarketTab({ room, onSend }: MarketTabProps) {
   const [search, setSearch] = useState('');
   const [posFilter, setPosFilter] = useState<Position | 'ALL'>('ALL');
   const [originFilter, setOriginFilter] = useState<string>('ALL');
+  const [natFilter, setNatFilter] = useState<string>('ALL');
+  const [minOvr, setMinOvr] = useState<string>('');
+  const [maxOvr, setMaxOvr] = useState<string>('');
+  const [minAge, setMinAge] = useState<string>('');
+  const [maxAge, setMaxAge] = useState<string>('');
+  const [sortBy, setSortBy] = useState<'OVR_DESC' | 'VALUE_ASC' | 'AGE_ASC' | 'GOALS_DESC'>('OVR_DESC');
 
   const foreignLeagues = useMemo(() => {
     const set = new Set<string>();
@@ -30,6 +36,14 @@ export function MarketTab({ room, onSend }: MarketTabProps) {
     }
     return Array.from(set).sort((a, b) => a.localeCompare(b));
   }, [room.world.clubs]);
+
+  const nationalities = useMemo(() => {
+    const set = new Set<string>();
+    for (const p of Object.values(room.world.players)) {
+      if (p.nationality) set.add(p.nationality.toUpperCase());
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [room.world.players]);
 
   const [modalPlayer, setModalPlayer] = useState<Player | null>(null);
   const [offerType, setOfferType] = useState<OfferType>('BUY');
@@ -89,9 +103,19 @@ export function MarketTab({ room, onSend }: MarketTabProps) {
   const filteredPlayers = useMemo(() => {
     if (!myClub) return [];
     const q = search.trim().toLowerCase();
+    const minOvrNum = minOvr !== '' ? Number(minOvr) : null;
+    const maxOvrNum = maxOvr !== '' ? Number(maxOvr) : null;
+    const minAgeNum = minAge !== '' ? Number(minAge) : null;
+    const maxAgeNum = maxAge !== '' ? Number(maxAge) : null;
+
     return Object.values(room.world.players)
       .filter((p) => p.clubId !== myClub.id)
       .filter((p) => (posFilter === 'ALL' ? true : p.position === posFilter))
+      .filter((p) => (natFilter === 'ALL' ? true : (p.nationality || 'BR').toUpperCase() === natFilter))
+      .filter((p) => (minOvrNum !== null && !Number.isNaN(minOvrNum) ? p.strength >= minOvrNum : true))
+      .filter((p) => (maxOvrNum !== null && !Number.isNaN(maxOvrNum) ? p.strength <= maxOvrNum : true))
+      .filter((p) => (minAgeNum !== null && !Number.isNaN(minAgeNum) ? p.age >= minAgeNum : true))
+      .filter((p) => (maxAgeNum !== null && !Number.isNaN(maxAgeNum) ? p.age <= maxAgeNum : true))
       .filter((p) => {
         if (originFilter === 'FREE') return p.clubId === null;
         if (originFilter === 'LISTED') return p.listedForSale;
@@ -121,9 +145,50 @@ export function MarketTab({ room, onSend }: MarketTabProps) {
           nat === q
         );
       })
-      .sort((a, b) => b.strength - a.strength)
-      .slice(0, 60);
-  }, [myClub, room.world.players, room.world.clubs, search, posFilter, originFilter]);
+      .sort((a, b) => {
+        if (sortBy === 'VALUE_ASC') return a.marketValue - b.marketValue || b.strength - a.strength;
+        if (sortBy === 'AGE_ASC') return a.age - b.age || b.strength - a.strength;
+        if (sortBy === 'GOALS_DESC') return b.goalsSeason - a.goalsSeason || b.strength - a.strength;
+        return b.strength - a.strength;
+      })
+      .slice(0, 80);
+  }, [
+    myClub,
+    room.world.players,
+    room.world.clubs,
+    search,
+    posFilter,
+    originFilter,
+    natFilter,
+    minOvr,
+    maxOvr,
+    minAge,
+    maxAge,
+    sortBy,
+  ]);
+
+  const hasActiveFilters =
+    search !== '' ||
+    posFilter !== 'ALL' ||
+    originFilter !== 'ALL' ||
+    natFilter !== 'ALL' ||
+    minOvr !== '' ||
+    maxOvr !== '' ||
+    minAge !== '' ||
+    maxAge !== '' ||
+    sortBy !== 'OVR_DESC';
+
+  const clearMarketFilters = () => {
+    setSearch('');
+    setPosFilter('ALL');
+    setOriginFilter('ALL');
+    setNatFilter('ALL');
+    setMinOvr('');
+    setMaxOvr('');
+    setMinAge('');
+    setMaxAge('');
+    setSortBy('OVR_DESC');
+  };
 
   const mySquad = useMemo(() => {
     if (!myClub) return [];
@@ -522,6 +587,95 @@ export function MarketTab({ room, onSend }: MarketTabProps) {
                 </optgroup>
               )}
             </select>
+          </div>
+
+          {/* Advanced Filters: Overall, Age, Nationality, Sort */}
+          <div className="w-full flex flex-wrap items-center gap-2 pt-2 border-t border-slate-800/80 text-xs">
+            <select
+              aria-label="Filtrar por nacionalidade"
+              value={natFilter}
+              onChange={(e) => setNatFilter(e.target.value)}
+              className="min-h-[36px] rounded-lg border border-slate-700 bg-slate-950 px-2.5 text-xs font-bold text-white"
+            >
+              <option value="ALL">Todas nacionalidades</option>
+              {nationalities.map((nat) => (
+                <option key={nat} value={nat}>
+                  País: {nat}
+                </option>
+              ))}
+            </select>
+
+            <div className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-950 px-2 py-1">
+              <span className="text-[11px] font-bold text-slate-400">OVR</span>
+              <input
+                type="number"
+                min={30}
+                max={99}
+                placeholder="Mín"
+                aria-label="Overall mínimo"
+                value={minOvr}
+                onChange={(e) => setMinOvr(e.target.value)}
+                className="w-12 bg-transparent text-center text-xs font-bold text-white placeholder:text-slate-600 focus:outline-none tabular-nums"
+              />
+              <span className="text-slate-600">–</span>
+              <input
+                type="number"
+                min={30}
+                max={99}
+                placeholder="Máx"
+                aria-label="Overall máximo"
+                value={maxOvr}
+                onChange={(e) => setMaxOvr(e.target.value)}
+                className="w-12 bg-transparent text-center text-xs font-bold text-white placeholder:text-slate-600 focus:outline-none tabular-nums"
+              />
+            </div>
+
+            <div className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-950 px-2 py-1">
+              <span className="text-[11px] font-bold text-slate-400">Idade</span>
+              <input
+                type="number"
+                min={16}
+                max={45}
+                placeholder="Mín"
+                aria-label="Idade mínima"
+                value={minAge}
+                onChange={(e) => setMinAge(e.target.value)}
+                className="w-12 bg-transparent text-center text-xs font-bold text-white placeholder:text-slate-600 focus:outline-none tabular-nums"
+              />
+              <span className="text-slate-600">–</span>
+              <input
+                type="number"
+                min={16}
+                max={45}
+                placeholder="Máx"
+                aria-label="Idade máxima"
+                value={maxAge}
+                onChange={(e) => setMaxAge(e.target.value)}
+                className="w-12 bg-transparent text-center text-xs font-bold text-white placeholder:text-slate-600 focus:outline-none tabular-nums"
+              />
+            </div>
+
+            <select
+              aria-label="Ordenar jogadores"
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
+              className="min-h-[36px] rounded-lg border border-slate-700 bg-slate-950 px-2.5 text-xs font-bold text-white"
+            >
+              <option value="OVR_DESC">Ordenar: Maior Overall</option>
+              <option value="VALUE_ASC">Ordenar: Menor Preço</option>
+              <option value="AGE_ASC">Ordenar: Mais Jovens</option>
+              <option value="GOALS_DESC">Ordenar: Mais Gols</option>
+            </select>
+
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={clearMarketFilters}
+                className="min-h-[36px] rounded-lg border border-rose-500/40 bg-rose-500/15 px-2.5 text-xs font-bold text-rose-200 hover:bg-rose-500/25 cursor-pointer"
+              >
+                Limpar filtros
+              </button>
+            )}
           </div>
         </div>
 

@@ -33,6 +33,7 @@ export function CompetitionsTab({ room }: CompetitionsTabProps) {
     !isEurope && myClub && myClub.division !== 'EXT' ? myClub.division : 'A';
   const [tab, setTab] = useState<CompViewTab>(defaultDiv);
   const [stateCompId, setStateCompId] = useState<string>('est-sp');
+  const [awardsCompFilter, setAwardsCompFilter] = useState<string>('ALL');
 
   const worldAsFull = room.world as unknown as WorldState;
 
@@ -41,17 +42,43 @@ export function CompetitionsTab({ room }: CompetitionsTabProps) {
     return computeDivisionStandings(worldAsFull, tab);
   }, [worldAsFull, tab]);
 
+  const activeCompId = useMemo(() => {
+    if (tab === 'A' || tab === 'B' || tab === 'C' || tab === 'D') {
+      return `serie-${tab.toLowerCase()}`;
+    }
+    if (tab === 'ESTADUAIS') return stateCompId;
+    if (tab === 'CDB') return 'copa-do-brasil';
+    if (tab === 'LIBERTADORES') return isEurope ? 'champions-league' : 'libertadores';
+    if (tab === 'SUL_AMERICANA') return isEurope ? 'europa-league' : 'sul-americana';
+    if (tab === 'COPA_AMERICA') return 'copa-america';
+    return null;
+  }, [tab, stateCompId, isEurope]);
+
+  const activeComp = activeCompId ? room.world.competitions[activeCompId] : undefined;
+
+  const activeClubIdsFilter = useMemo(() => {
+    if (tab === 'AWARDS') {
+      if (awardsCompFilter === 'ALL') return null;
+      const c = room.world.competitions[awardsCompFilter];
+      return c?.clubIds ?? null;
+    }
+    if (activeComp && activeComp.type !== 'NATIONAL') {
+      return activeComp.clubIds;
+    }
+    return null;
+  }, [tab, awardsCompFilter, activeComp, room.world.competitions]);
+
   const topScorers = useMemo(
-    () => computeTopScorers(worldAsFull, 15),
-    [worldAsFull],
+    () => computeTopScorers(worldAsFull, 15, activeClubIdsFilter),
+    [worldAsFull, activeClubIdsFilter],
   );
   const topAssisters = useMemo(
-    () => computeTopAssisters(worldAsFull, 15),
-    [worldAsFull],
+    () => computeTopAssisters(worldAsFull, 15, activeClubIdsFilter),
+    [worldAsFull, activeClubIdsFilter],
   );
   const goldenBallRace = useMemo(
-    () => computeGoldenBallRanking(worldAsFull, 15),
-    [worldAsFull],
+    () => computeGoldenBallRanking(worldAsFull, 15, activeClubIdsFilter),
+    [worldAsFull, activeClubIdsFilter],
   );
 
   const humanClubIds = useMemo(
@@ -338,6 +365,27 @@ export function CompetitionsTab({ room }: CompetitionsTabProps) {
 
       {tab === 'AWARDS' ? (
         <div className="space-y-6">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-900/70 px-4 py-2.5">
+            <span className="text-xs font-extrabold text-slate-300">
+              Filtrar rankings por competição:
+            </span>
+            <select
+              aria-label="Filtrar rankings por competição"
+              value={awardsCompFilter}
+              onChange={(e) => setAwardsCompFilter(e.target.value)}
+              className="min-h-[36px] rounded-lg border border-slate-700 bg-slate-950 px-3 text-xs font-bold text-white"
+            >
+              <option value="ALL">Geral (Todas as competições)</option>
+              {Object.values(room.world.competitions)
+                .filter((c) => c.type !== 'NATIONAL')
+                .map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+            </select>
+          </div>
+
           <div className="grid gap-4 lg:grid-cols-3">
             {/* Artilharia */}
             <section className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4 space-y-3">
@@ -615,14 +663,19 @@ export function CompetitionsTab({ room }: CompetitionsTabProps) {
         </div>
 
         <aside className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4 space-y-3 h-fit">
-          <div className="flex items-center justify-between">
-            <h3 className="text-sm font-extrabold text-white">
-              Artilharia da Temporada
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-sm font-extrabold text-white truncate">
+              Artilharia — {activeComp && activeComp.type !== 'NATIONAL' ? activeComp.name : 'Temporada'}
             </h3>
             <button
               type="button"
-              onClick={() => setTab('AWARDS')}
-              className="text-[11px] font-bold text-amber-300 hover:underline cursor-pointer"
+              onClick={() => {
+                if (activeCompId && activeComp?.type !== 'NATIONAL') {
+                  setAwardsCompFilter(activeCompId);
+                }
+                setTab('AWARDS');
+              }}
+              className="text-[11px] font-bold text-amber-300 hover:underline cursor-pointer shrink-0"
             >
               Ver prêmios →
             </button>

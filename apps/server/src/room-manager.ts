@@ -1396,7 +1396,20 @@ export class RoomManager {
           for (const m of Object.values(room.managers)) {
             m.ready = false;
           }
-          this.patchAndScheduleSave(room, { phase: true, live: true, managers: true });
+          const skipped = this.autoSkipIdleRounds(room);
+          if (skipped > 0) {
+            await this.persistAndBroadcast(room);
+            for (const m of Object.values(room.managers)) {
+              this.sendToast(
+                code,
+                m.id,
+                'info',
+                `⚡ ${skipped} rodada(s) sem jogos dos técnicos simulada(s) automaticamente!`,
+              );
+            }
+          } else {
+            this.patchAndScheduleSave(room, { phase: true, live: true, managers: true });
+          }
         } else {
           this.sendToast(
             code,
@@ -1459,7 +1472,83 @@ export class RoomManager {
     return minSpeed;
   }
 
+  private hasAnyHumanMatchInRound(room: RoomState, roundNumber: number): boolean {
+    const activeManagers = Object.values(room.managers).filter((m) => !m.aiTakeover);
+    const humanClubIds = new Set(
+      activeManagers.map((m) => m.clubId).filter((id): id is string => Boolean(id)),
+    );
+    const humanNtIds = new Set(
+      activeManagers.map((m) => m.nationalTeamId).filter((id): id is string => Boolean(id)),
+    );
+    // If no active manager has a club or national team, do not auto-skip
+    if (humanClubIds.size === 0 && humanNtIds.size === 0) return true;
+
+    const fids = room.world.roundFixtureIds[roundNumber] ?? [];
+    for (const fid of fids) {
+      const f = room.world.fixtures[fid];
+      if (!f || f.played) continue;
+      if (f.isNationalMatch) {
+        if (humanNtIds.has(f.homeClubId) || humanNtIds.has(f.awayClubId)) return true;
+      } else {
+        if (humanClubIds.has(f.homeClubId) || humanClubIds.has(f.awayClubId)) return true;
+      }
+    }
+    return false;
+  }
+
+  private autoSkipIdleRounds(room: RoomState): number {
+    let skipped = 0;
+    let lastMatches: Record<string, import('@footbras/shared').MatchLiveState> = {};
+
+    while (
+      !room.world.seasonEnded &&
+      skipped < 15 &&
+      !this.hasAnyHumanMatchInRound(room, room.world.currentRound)
+    ) {
+      const roundNum = room.world.currentRound;
+      const rng = createRng(
+        room.world.seed + room.world.seasonYear * 10_000 + roundNum * 37,
+      );
+      lastMatches = simulateFullRoundInstant(room.world, room.managers, rng);
+      skipped++;
+    }
+
+    if (skipped > 0) {
+      for (const m of Object.values(room.managers)) {
+        m.ready = false;
+      }
+      if (room.world.seasonEnded) {
+        room.live = {
+          matches: lastMatches,
+          pausedBy: [],
+          halftimePaused: false,
+          halftimeReadyManagerIds: [],
+          effectiveSpeed: 'INSTANT',
+          playerEnergies: {},
+        };
+        room.phase = 'POST_MATCH';
+      }
+    }
+    return skipped;
+  }
+
   private async startLiveMatchday(room: RoomState): Promise<void> {
+    if (!this.hasAnyHumanMatchInRound(room, room.world.currentRound)) {
+      const skipped = this.autoSkipIdleRounds(room);
+      if (skipped > 0) {
+        await this.persistAndBroadcast(room);
+        for (const m of Object.values(room.managers)) {
+          this.sendToast(
+            room.code,
+            m.id,
+            'info',
+            `⚡ ${skipped} rodada(s) sem jogos dos técnicos simulada(s) automaticamente!`,
+          );
+        }
+        return;
+      }
+    }
+
     const rng = createRng(
       room.world.seed + room.world.seasonYear * 101 + room.world.currentRound * 37,
     );
