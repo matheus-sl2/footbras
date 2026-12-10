@@ -110,6 +110,12 @@ export type ClientMessage =
       playerAId: string;
       playerBId: string;
     }
+  | {
+      type: 'match:move_to_slot';
+      fixtureId: string;
+      playerId: string;
+      targetSlotIndex: number;
+    }
   | { type: 'round:continue_after_match' }
   | { type: 'season:advance' };
 

@@ -401,11 +401,16 @@ export function applyLiveTactics(
   team.tactics = { ...tactics };
 
   if (formationChanged && players) {
-    team.onPitch = arrangeLineupForFormation(
-      team.onPitch,
+    const activeIds = team.onPitch.filter((id) => Boolean(id) && Boolean(players[id]));
+    const arranged = arrangeLineupForFormation(
+      activeIds,
       tactics.formation,
       players,
     );
+    while (arranged.length < 11) {
+      arranged.push('');
+    }
+    team.onPitch = arranged;
   }
 
   if (anyChanged && clubName) {
@@ -445,6 +450,33 @@ export function applyLiveSwapPositions(
   }
   team.onPitch[idxA] = playerBId;
   team.onPitch[idxB] = playerAId;
+  return { ok: true };
+}
+
+export function applyLiveMoveToSlot(
+  match: MatchLiveState,
+  side: 'home' | 'away',
+  playerId: string,
+  targetSlotIndex: number,
+): { ok: true } | { ok: false; reason: string } {
+  if (match.finished || match.minute >= 90) {
+    return { ok: false, reason: 'Partida já encerrada.' };
+  }
+  if (targetSlotIndex < 0 || targetSlotIndex >= 11) {
+    return { ok: false, reason: 'Posição inválida no campo.' };
+  }
+  const team = side === 'home' ? match.home : match.away;
+  while (team.onPitch.length < 11) {
+    team.onPitch.push('');
+  }
+  const srcIdx = team.onPitch.indexOf(playerId);
+  if (srcIdx === -1) {
+    return { ok: false, reason: 'Apenas jogadores em campo podem mudar de posição.' };
+  }
+  if (srcIdx === targetSlotIndex) return { ok: true };
+  const targetVal = team.onPitch[targetSlotIndex] ?? '';
+  team.onPitch[targetSlotIndex] = playerId;
+  team.onPitch[srcIdx] = targetVal;
   return { ok: true };
 }
 
@@ -725,7 +757,8 @@ export function stepMatchMinute(
     if (!offender) return;
 
     if (rng.chance(0.055)) {
-      team.onPitch = team.onPitch.filter((id) => id !== offender.id);
+      const offIdx = team.onPitch.indexOf(offender.id);
+      if (offIdx !== -1) team.onPitch[offIdx] = '';
       team.sentOff.push(offender.id);
       offender.redCards++;
       offender.suspendedMatches = Math.max(offender.suspendedMatches, 1);
@@ -735,13 +768,14 @@ export function stepMatchMinute(
         side,
         clubId: club.id,
         playerId: offender.id,
-        text: `🟥 Cartão vermelho direto! ${offender.name} (${club.shortName}) está expulso!`,
+        text: `🟥 Cartão vermelho direto! ${offender.name} (${club.shortName}) está expulso e suspenso do próximo jogo!`,
       });
       return;
     }
 
     if (team.yellowCarded.includes(offender.id)) {
-      team.onPitch = team.onPitch.filter((id) => id !== offender.id);
+      const offIdx = team.onPitch.indexOf(offender.id);
+      if (offIdx !== -1) team.onPitch[offIdx] = '';
       team.sentOff.push(offender.id);
       offender.redCards++;
       offender.suspendedMatches = Math.max(offender.suspendedMatches, 1);
@@ -751,12 +785,13 @@ export function stepMatchMinute(
         side,
         clubId: club.id,
         playerId: offender.id,
-        text: `🟨🟥 Segundo amarelo! ${offender.name} (${club.shortName}) foi expulso de campo!`,
+        text: `🟨🟥 Segundo amarelo! ${offender.name} (${club.shortName}) foi expulso e está suspenso do próximo jogo!`,
       });
     } else {
       team.yellowCarded.push(offender.id);
       offender.yellowCards++;
-      if (offender.yellowCards % 3 === 0) {
+      const suspendedByThirdYellow = offender.yellowCards % 3 === 0;
+      if (suspendedByThirdYellow) {
         offender.suspendedMatches = Math.max(offender.suspendedMatches, 1);
       }
       match.events.push({
@@ -765,7 +800,9 @@ export function stepMatchMinute(
         side,
         clubId: club.id,
         playerId: offender.id,
-        text: `🟨 Cartão amarelo para ${offender.name} (${club.shortName}).`,
+        text: suspendedByThirdYellow
+          ? `🟨 Cartão amarelo para ${offender.name} (${club.shortName}) — 3º amarelo, suspenso no próximo jogo!`
+          : `🟨 Cartão amarelo para ${offender.name} (${club.shortName}).`,
       });
     }
   };
@@ -789,7 +826,8 @@ export function stepMatchMinute(
           applyLiveSubstitution(match, side, injured.id, sub.id, club.name, players);
         }
       } else {
-        team.onPitch = team.onPitch.filter((id) => id !== injured.id);
+        const injIdx = team.onPitch.indexOf(injured.id);
+        if (injIdx !== -1) team.onPitch[injIdx] = '';
       }
       match.events.push({
         minute,

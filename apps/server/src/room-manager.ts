@@ -16,6 +16,7 @@ import type {
 import { validateClubPack } from '@footbras/shared';
 import {
   advanceToNextSeason,
+  applyLiveMoveToSlot,
   applyLiveSubstitution,
   applyLiveSwapPositions,
   applyLiveTactics,
@@ -1335,6 +1336,36 @@ export class RoomManager {
         );
         if (!res.ok) {
           return this.sendError(code, managerId, 'SWAP_FAILED', res.reason);
+        }
+        this.broadcastLiveTick(room);
+        break;
+      }
+
+      case 'match:move_to_slot': {
+        if (room.phase !== 'MATCHDAY_LIVE' || !room.live) return;
+        const match = room.live.matches[msg.fixtureId];
+        if (!match) return;
+        const managedId = match.isNationalMatch
+          ? manager.nationalTeamId
+          : manager.clubId;
+        if (!managedId) return;
+
+        const side =
+          match.home.clubId === managedId
+            ? 'home'
+            : match.away.clubId === managedId
+              ? 'away'
+              : null;
+        if (!side) return;
+
+        const res = applyLiveMoveToSlot(
+          match,
+          side,
+          msg.playerId,
+          msg.targetSlotIndex,
+        );
+        if (!res.ok) {
+          return this.sendError(code, managerId, 'MOVE_FAILED', res.reason);
         }
         this.broadcastLiveTick(room);
         break;

@@ -8,12 +8,15 @@ import type {
 } from '@footbras/shared';
 import {
   advanceToNextSeason,
+  applyLiveMoveToSlot,
   computeDivisionStandings,
   computeGoldenBallRanking,
   computeTopAssisters,
   counterHumanTransferOffer,
+  createMatchLiveState,
   createRng,
   createWorldFromPack,
+  finalizeRound,
   respondHumanTransferOffer,
   simulateFullRoundInstant,
   submitTransferOffer,
@@ -195,5 +198,45 @@ describe('Novas Funcionalidades (Prêmios, Contra-proposta/Troca, Treino/Funçõ
     expect(record.awards?.topAssister?.assists).toBeGreaterThan(0);
     expect(record.awards?.goldenBall?.score).toBeGreaterThan(0);
     expect(world.seasonYear).toBe(2027);
+  });
+
+  it('permite mover jogador para vaga vazia após expulsão e mantém suspensão para a próxima rodada', () => {
+    const pack = loadPack();
+    const world = createWorldFromPack(pack, 2026, 2026);
+    const rng = createRng(123);
+
+    const firstFixId = world.roundFixtureIds[1]![0]!;
+    const fix = world.fixtures[firstFixId]!;
+    const home = world.clubs[fix.homeClubId]!;
+    const away = world.clubs[fix.awayClubId]!;
+
+    const match = createMatchLiveState(fix, home, away, world.players, rng);
+    const sentOffAta = match.home.onPitch[10]!;
+    const midPlayer = match.home.onPitch[7]!;
+
+    // Simulate attacker sent off -> slot 10 becomes ''
+    match.home.onPitch[10] = '';
+    match.home.sentOff.push(sentOffAta);
+    world.players[sentOffAta]!.redCards = 1;
+    world.players[sentOffAta]!.suspendedMatches = 1;
+
+    // Move midfielder (slot 7) into empty attacker slot (10)
+    const moveRes = applyLiveMoveToSlot(match, 'home', midPlayer, 10);
+    expect(moveRes.ok).toBe(true);
+    expect(match.home.onPitch[10]).toBe(midPlayer);
+    expect(match.home.onPitch[7]).toBe('');
+
+    // Finish match and finalize round -> sent-off player MUST stay suspended for next round!
+    match.minute = 90;
+    match.finished = true;
+    finalizeRound(world, {}, { [fix.id]: match }, rng);
+
+    expect(world.players[sentOffAta]!.suspendedMatches).toBe(1);
+    expect(home.lineup.includes(sentOffAta)).toBe(false);
+    expect(home.bench.includes(sentOffAta)).toBe(false);
+
+    // Simulate next round -> after club plays without him, suspension clears to 0
+    simulateFullRoundInstant(world, {}, rng);
+    expect(world.players[sentOffAta]!.suspendedMatches).toBe(0);
   });
 });

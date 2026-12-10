@@ -221,6 +221,18 @@ export function LiveMatchScreen({ room, onSend }: LiveMatchScreenProps) {
     });
   };
 
+  const handleLiveMoveToSlot = (playerId: string, targetSlotIndex: number) => {
+    if (!myTeamLive || !myMatch) return;
+    if (!myTeamLive.onPitch.includes(playerId)) return;
+    onSend({
+      type: 'match:move_to_slot',
+      fixtureId: myMatch.fixtureId,
+      playerId,
+      targetSlotIndex,
+    });
+    setSelectedLiveId(null);
+  };
+
   // Unified live interaction:
   // - OnPitch <-> OnPitch: swap positions on the pitch (free, 0 subs used)
   // - OnPitch <-> Bench (either order): substitute directly into that pitch slot
@@ -429,6 +441,7 @@ export function LiveMatchScreen({ room, onSend }: LiveMatchScreenProps) {
           maxSubstitutions={5}
           onSelectPlayer={setSelectedLiveId}
           onSwapOrSub={handleLiveSwapOrSub}
+          onMoveToSlot={handleLiveMoveToSlot}
           onUpdateTactics={handleTacticsChange}
         />
       )}

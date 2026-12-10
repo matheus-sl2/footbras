@@ -305,6 +305,7 @@ export interface FifaSquadBoardProps {
   errorMessage?: string | null;
   onSelectPlayer: (playerId: string | null) => void;
   onSwapOrSub: (idA: string, idB: string) => void;
+  onMoveToSlot?: (playerId: string, targetSlotIndex: number) => void;
   onPromoteToOpenSlot?: (playerId: string, target: 'LINEUP' | 'BENCH') => void;
   onUpdateTactics: (partial: Partial<ClubTactics>) => void;
   onAutoLineup?: () => void;
@@ -333,6 +334,7 @@ export function FifaSquadBoard({
   errorMessage,
   onSelectPlayer,
   onSwapOrSub,
+  onMoveToSlot,
   onPromoteToOpenSlot,
   onUpdateTactics,
   onAutoLineup,
@@ -422,8 +424,17 @@ export function FifaSquadBoard({
     onSwapOrSub(selectedPlayerId, player.id);
   };
 
-  const handlePitchClick = (_slotIndex: number, targetPlayer: Player | null) => {
+  const handlePitchClick = (slotIndex: number, targetPlayer: Player | null) => {
     if (!targetPlayer) {
+      if (
+        mode === 'LIVE' &&
+        selectedPlayerId &&
+        lineupIds.includes(selectedPlayerId) &&
+        onMoveToSlot
+      ) {
+        onMoveToSlot(selectedPlayerId, slotIndex);
+        return;
+      }
       if (mode === 'PREMATCH' && selectedPlayerId && lineupIds.length < 11 && onPromoteToOpenSlot) {
         onPromoteToOpenSlot(selectedPlayerId, 'LINEUP');
       }
@@ -442,10 +453,14 @@ export function FifaSquadBoard({
 
   const handlePitchDrop = (
     sourceId: string,
-    _slotIndex: number,
+    slotIndex: number,
     targetPlayer: Player | null,
   ) => {
     if (!targetPlayer) {
+      if (mode === 'LIVE' && lineupIds.includes(sourceId) && onMoveToSlot) {
+        onMoveToSlot(sourceId, slotIndex);
+        return;
+      }
       if (mode === 'PREMATCH' && lineupIds.length < 11 && onPromoteToOpenSlot) {
         onPromoteToOpenSlot(sourceId, 'LINEUP');
       }
@@ -554,8 +569,8 @@ export function FifaSquadBoard({
             —{' '}
             {mode === 'LIVE'
               ? benchIds.includes(selectedPlayer.id)
-                ? 'clique na vaga do campo onde deseja colocá-lo.'
-                : 'clique em outro titular no campo (troca grátis) ou em um reserva abaixo (substituição).'
+                ? 'clique sobre um titular no campo para fazer a substituição.'
+                : 'clique em outro titular ou em uma vaga vazia no campo (troca grátis), ou em um reserva abaixo (substituição).'
               : 'clique em qualquer posição no campo ou em outro jogador abaixo para trocar.'}
           </span>
           <button

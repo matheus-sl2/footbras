@@ -150,28 +150,38 @@ export function finalizeRound(
   }
 
   const playedPlayerIds = new Set<string>();
+  const playedClubIds = new Set<string>();
   for (const match of matchList) {
-    for (const id of match.home.onPitch) playedPlayerIds.add(id);
-    for (const id of match.home.usedBench) playedPlayerIds.add(id);
-    for (const id of match.home.sentOff) playedPlayerIds.add(id);
-    for (const id of match.home.injuredOut) playedPlayerIds.add(id);
-    for (const id of match.away.onPitch) playedPlayerIds.add(id);
-    for (const id of match.away.usedBench) playedPlayerIds.add(id);
-    for (const id of match.away.sentOff) playedPlayerIds.add(id);
-    for (const id of match.away.injuredOut) playedPlayerIds.add(id);
+    if (!match.isNationalMatch) {
+      playedClubIds.add(match.home.clubId);
+      playedClubIds.add(match.away.clubId);
+    }
+    for (const id of match.home.onPitch) if (id) playedPlayerIds.add(id);
+    for (const id of match.home.usedBench) if (id) playedPlayerIds.add(id);
+    for (const id of match.home.sentOff) if (id) playedPlayerIds.add(id);
+    for (const id of match.home.injuredOut) if (id) playedPlayerIds.add(id);
+    for (const id of match.away.onPitch) if (id) playedPlayerIds.add(id);
+    for (const id of match.away.usedBench) if (id) playedPlayerIds.add(id);
+    for (const id of match.away.sentOff) if (id) playedPlayerIds.add(id);
+    for (const id of match.away.injuredOut) if (id) playedPlayerIds.add(id);
   }
 
   for (const player of Object.values(world.players)) {
-    if (player.suspendedMatches > 0) {
-      player.suspendedMatches = Math.max(0, player.suspendedMatches - 1);
-    }
-    if (player.injuredMatches > 0) {
-      player.injuredMatches = Math.max(0, player.injuredMatches - 1);
+    const playedThisRound = playedPlayerIds.has(player.id);
+    // Only decrement suspensions/injuries for players who DID NOT play this round
+    // (otherwise a red card / 3rd yellow / 1-match injury earned THIS round would be cleared immediately!)
+    if (!playedThisRound) {
+      if (player.suspendedMatches > 0 && player.clubId && playedClubIds.has(player.clubId)) {
+        player.suspendedMatches = Math.max(0, player.suspendedMatches - 1);
+      }
+      if (player.injuredMatches > 0) {
+        player.injuredMatches = Math.max(0, player.injuredMatches - 1);
+      }
     }
     // Players who played recover less than players who rested on the bench/reserves
     const club = player.clubId ? world.clubs[player.clubId] : undefined;
     const fisicoBonus = club?.trainingFocus === 'FISICO' ? 12 : 0;
-    const recovery = (playedPlayerIds.has(player.id) ? 25 : 38) + fisicoBonus;
+    const recovery = (playedThisRound ? 25 : 38) + fisicoBonus;
     player.energy = Math.min(100, Math.round((player.energy + recovery) * 10) / 10);
 
     // Weekly JOVENS training focus: gives U22 players a chance to develop mid-season
