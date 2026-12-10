@@ -41,10 +41,11 @@ export function applyRoundFinances(
   }
 
   for (const club of Object.values(world.clubs)) {
-    // Only charge round payroll on Brazilian clubs or foreign clubs that actually played this round
-    if (club.isForeign && !playedClubIds.has(club.id)) continue;
+    // Only charge round payroll on clubs that actually played in this round
+    // (prevents Serie D/C/B clubs from paying wages during Copa/Continental-only rounds!)
+    if (!playedClubIds.has(club.id)) continue;
     const monthlyWages = monthlyWageByClub.get(club.id) ?? 0;
-    // ~50 club rounds per season -> 20% of monthly payroll per club round
+    // ~45-50 matches per season -> 20% of monthly payroll per match played
     const roundWage = Math.round(monthlyWages * 0.2);
     club.cash -= roundWage;
     club.lastWagesPaid = roundWage;

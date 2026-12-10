@@ -496,9 +496,16 @@ function minimumAcceptablePrice(
 ): number | null {
   if (!sellerClub) return 0; // Free agent
   if (sellerSquadCount <= MIN_SQUAD_SIZE) return null; // Won't sell below min squad
-  return player.listedForSale
-    ? Math.round(player.marketValue * 0.9)
-    : Math.round(player.marketValue * 1.15);
+  const isStarter = sellerClub.lineup.includes(player.id);
+  // Unhappy player or dissatisfied reserve: seller accepts a lower fee (15-20% discount)
+  const isUnhappy = player.morale < 60 || (!isStarter && player.morale < 72);
+  if (player.listedForSale) {
+    return Math.round(player.marketValue * (isUnhappy ? 0.78 : 0.9));
+  }
+  if (isUnhappy) {
+    return Math.round(player.marketValue * 0.92);
+  }
+  return Math.round(player.marketValue * 1.15);
 }
 
 function minimumAcceptableLoanTerms(
@@ -554,11 +561,11 @@ export function resolvePendingAIOffers(
     const minLoan = minimumAcceptableLoanTerms(player, sellerClub, sellerSquadCount);
 
     const eligible: TransferOffer[] = [];
-    const rejectedImmediately: TransferOffer[] = [];
+    const rejectedImmediately: Array<{ offer: TransferOffer; reason?: string }> = [];
 
     for (const offer of offers) {
       if (player.loan) {
-        rejectedImmediately.push(offer);
+        rejectedImmediately.push({ offer, reason: 'Jogador está emprestado no momento.' });
         continue;
       }
       const buyer = world.clubs[offer.fromClubId];
@@ -575,10 +582,14 @@ export function resolvePendingAIOffers(
         if (loanOk && buyerOk) {
           eligible.push(offer);
         } else {
-          rejectedImmediately.push(offer);
+          rejectedImmediately.push({ offer });
         }
       } else {
-        const minSalary = Math.round(player.salary * (player.clubId ? 1.0 : 0.85));
+        const isStarter = sellerClub ? sellerClub.lineup.includes(player.id) : false;
+        const isUnhappy = player.morale < 60 || (!isStarter && player.morale < 72);
+        const minSalary = Math.round(
+          player.salary * (player.clubId ? (isUnhappy ? 0.95 : 1.0) : 0.85),
+        );
         const swapValue = (offer.swapPlayerIds ?? []).reduce((sum, sid) => {
           const sp = world.players[sid];
           if (!sp || sp.clubId !== offer.fromClubId || sp.loan) return sum;
@@ -588,15 +599,37 @@ export function resolvePendingAIOffers(
         const priceOk = minPrice !== null && effectiveOfferValue >= minPrice;
         const salaryOk = offer.offeredSalary >= minSalary;
 
-        if (priceOk && salaryOk && buyerOk) {
-          eligible.push(offer);
-        } else {
-          rejectedImmediately.push(offer);
+        if (!priceOk || !salaryOk || !buyerOk) {
+          rejectedImmediately.push({ offer });
+          continue;
         }
+
+        // Player willingness check: comfortable/happy starters at bigger clubs may reject a step down
+        if (sellerClub && buyer && !player.listedForSale && player.morale >= 75 && isStarter) {
+          const repGap = sellerClub.reputation - buyer.reputation;
+          const massiveSalary = offer.offeredSalary >= Math.round(player.salary * 1.45);
+          const massiveFee = effectiveOfferValue >= Math.round(player.marketValue * 1.4);
+          if (repGap >= 7 && !massiveSalary && !massiveFee) {
+            rejectedImmediately.push({
+              offer,
+              reason: `${player.name} recusou a saída por estar feliz e titular no ${sellerClub.name} (exigiria salário bem maior para aceitar).`,
+            });
+            continue;
+          }
+          if (player.morale >= 85 && offer.offeredSalary < Math.round(player.salary * 1.25) && rng.chance(0.32)) {
+            rejectedImmediately.push({
+              offer,
+              reason: `${player.name} está muito confortável no ${sellerClub.name} e preferiu permanecer no clube.`,
+            });
+            continue;
+          }
+        }
+
+        eligible.push(offer);
       }
     }
 
-    for (const rej of rejectedImmediately) {
+    for (const { offer: rej, reason } of rejectedImmediately) {
       const buyer = world.clubs[rej.fromClubId];
       if (buyer) {
         buyer.reservedFunds = Math.max(0, buyer.reservedFunds - rej.amount);
@@ -604,11 +637,12 @@ export function resolvePendingAIOffers(
       rej.status = 'REJECTED';
       rej.resolvedRound = world.currentRound;
       rej.resolutionNote =
-        minPrice === null
+        reason ??
+        (minPrice === null
           ? `${sellerClub?.name ?? 'Clube'} não pode liberar abaixo do elenco mínimo.`
           : (rej.offerType ?? 'BUY') === 'LOAN'
             ? 'Proposta de empréstimo abaixo da taxa ou divisão salarial exigida.'
-            : 'Proposta abaixo do valor ou salário exigido.';
+            : 'Proposta abaixo do valor ou salário exigido.');
     }
 
     if (eligible.length === 0) {

@@ -63,54 +63,69 @@ export function evaluateRoundCareerEvents(
     }
   }
 
-  // 2. Check sackings (boardConfidence <= 20 from round 14 onward)
-  if (world.currentRound >= 14) {
-    for (const manager of Object.values(managers)) {
-      if (manager.aiTakeover || !manager.clubId) continue;
-      const club = world.clubs[manager.clubId];
-      if (!club || club.boardConfidence > 20) continue;
+  // 2. Financial pressure & sackings (low confidence OR severe debt)
+  const minSackRound = world.worldMode === 'EUROPE' ? 8 : 12;
+  for (const manager of Object.values(managers)) {
+    if (manager.aiTakeover || !manager.clubId) continue;
+    const club = world.clubs[manager.clubId];
+    if (!club) continue;
 
-      const oldName = club.name;
-      manager.clubId = null;
-      manager.prestige = Math.max(20, manager.prestige - 8);
-      manager.careerHistory.unshift({
-        seasonYear: world.seasonYear,
-        round: world.currentRound,
-        text: `Demitido do ${oldName} após queda de confiança da diretoria.`,
+    // Debt pressure: severe negative cash erodes board confidence
+    const debtLimit = club.division === 'A' ? -5_000_000 : -2_000_000;
+    if (club.cash < -1_500_000) {
+      club.boardConfidence = Math.max(5, club.boardConfidence - 4);
+    }
+
+    const lowConfidenceSack = world.currentRound >= minSackRound && club.boardConfidence <= 20;
+    const financialSack = world.currentRound >= minSackRound && club.cash <= debtLimit;
+    if (!lowConfidenceSack && !financialSack) continue;
+
+    const oldName = club.name;
+    const sackReasonText = financialSack
+      ? `Demitido do ${oldName} por crise financeira grave (caixa em déficit crítico).`
+      : `Demitido do ${oldName} após queda de confiança da diretoria.`;
+    manager.clubId = null;
+    club.boardConfidence = 75;
+    manager.prestige = Math.max(20, manager.prestige - 8);
+    manager.careerHistory.unshift({
+      seasonYear: world.seasonYear,
+      round: world.currentRound,
+      text: sackReasonText,
+    });
+
+    world.news.unshift({
+      id: `news-sack-${world.seasonYear}-${world.currentRound}-${manager.id}`,
+      round: world.currentRound,
+      seasonYear: world.seasonYear,
+      category: 'BOARD',
+      title: `${oldName} anuncia demissão de ${manager.name}!`,
+      body: financialSack
+        ? `A diretoria do ${oldName} encerrou o ciclo do técnico devido ao déficit crítico nas finanças do clube.`
+        : `A diretoria do ${oldName} encerrou o ciclo do técnico após sequência de resultados abaixo do esperado.`,
+      relatedClubIds: [club.id],
+    });
+
+    // Generate 3 immediate club offers so manager can keep playing
+    const available = getAvailableAIClubs(world, managers)
+      .filter((c) => c.id !== club.id)
+      .sort(
+        (a, b) =>
+          Math.abs(a.reputation - (40 + manager.prestige * 0.5)) -
+          Math.abs(b.reputation - (40 + manager.prestige * 0.5)),
+      );
+
+    const picks = rng.shuffle(available.slice(0, 12)).slice(0, 3);
+    for (const target of picks) {
+      addJobOffer(world, {
+        managerId: manager.id,
+        targetType: 'CLUB',
+        targetId: target.id,
+        targetName: `${target.name} (${target.leagueName ?? `Série ${target.division}`})`,
+        reason: 'DEMISSAO',
+        createdRound: world.currentRound,
+        expiresRound: world.currentRound + 6,
+        message: `O ${target.name} precisa de técnico imediatamente e fez proposta para você assumir.`,
       });
-
-      world.news.unshift({
-        id: `news-sack-${world.seasonYear}-${world.currentRound}-${manager.id}`,
-        round: world.currentRound,
-        seasonYear: world.seasonYear,
-        category: 'BOARD',
-        title: `${oldName} anuncia demissão de ${manager.name}!`,
-        body: `A diretoria do ${oldName} encerrou o ciclo do técnico após sequência de resultados abaixo do esperado.`,
-        relatedClubIds: [club.id],
-      });
-
-      // Generate 3 immediate club offers so manager can keep playing
-      const available = getAvailableAIClubs(world, managers)
-        .filter((c) => c.id !== club.id)
-        .sort(
-          (a, b) =>
-            Math.abs(a.reputation - (40 + manager.prestige * 0.5)) -
-            Math.abs(b.reputation - (40 + manager.prestige * 0.5)),
-        );
-
-      const picks = rng.shuffle(available.slice(0, 12)).slice(0, 3);
-      for (const target of picks) {
-        addJobOffer(world, {
-          managerId: manager.id,
-          targetType: 'CLUB',
-          targetId: target.id,
-          targetName: `${target.name} (Série ${target.division})`,
-          reason: 'DEMISSAO',
-          createdRound: world.currentRound,
-          expiresRound: world.currentRound + 6,
-          message: `O ${target.name} precisa de técnico imediatamente e fez proposta para você assumir.`,
-        });
-      }
     }
   }
 
@@ -395,4 +410,68 @@ export function resignNationalTeam(
   });
   manager.nationalTeamId = null;
   return { ok: true };
+}
+
+export function resignClub(
+  world: WorldState,
+  managers: Record<string, Manager>,
+  manager: Manager,
+  rng: Rng,
+): { ok: true; oldClubName: string; offersCreated: number } | { ok: false; reason: string } {
+  if (!manager.clubId) {
+    return { ok: false, reason: 'Você já está sem clube no momento.' };
+  }
+  const oldClub = world.clubs[manager.clubId];
+  const oldClubId = manager.clubId;
+  const oldClubName = oldClub?.name ?? 'clube anterior';
+
+  manager.clubId = null;
+  manager.ready = false;
+  if (oldClub) {
+    oldClub.boardConfidence = 75;
+  }
+
+  manager.careerHistory.unshift({
+    seasonYear: world.seasonYear,
+    round: world.currentRound,
+    text: `Pediu demissão e encerrou o vínculo com o ${oldClubName}.`,
+  });
+
+  world.news.unshift({
+    id: `news-resign-${world.seasonYear}-${world.currentRound}-${manager.id}`,
+    round: world.currentRound,
+    seasonYear: world.seasonYear,
+    category: 'BOARD',
+    title: `${manager.name} pede demissão do ${oldClubName}!`,
+    body: `O técnico rescindiu contrato de forma amigável e já analisa novas propostas no mercado.`,
+    relatedClubIds: [oldClubId],
+  });
+
+  // Cancel any old pending club offers and generate 4 fresh offers matching prestige
+  for (const o of Object.values(world.jobOffers)) {
+    if (o.managerId === manager.id && o.targetType === 'CLUB' && o.status === 'PENDING') {
+      o.status = 'CANCELLED';
+    }
+  }
+
+  const targetRep = Math.min(92, Math.max(45, 42 + manager.prestige * 0.55));
+  const available = getAvailableAIClubs(world, managers)
+    .filter((c) => c.id !== oldClubId)
+    .sort((a, b) => Math.abs(a.reputation - targetRep) - Math.abs(b.reputation - targetRep));
+
+  const picks = rng.shuffle(available.slice(0, 14)).slice(0, 4);
+  for (const target of picks) {
+    addJobOffer(world, {
+      managerId: manager.id,
+      targetType: 'CLUB',
+      targetId: target.id,
+      targetName: `${target.name} (${target.leagueName ?? `Série ${target.division}`})`,
+      reason: world.seasonEnded ? 'FIM_TEMPORADA' : 'DESTAQUE',
+      createdRound: world.currentRound,
+      expiresRound: world.currentRound + 8,
+      message: `O ${target.name} abriu negociações e quer contratar você para comandar o elenco.`,
+    });
+  }
+
+  return { ok: true, oldClubName, offersCreated: picks.length };
 }

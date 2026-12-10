@@ -292,20 +292,43 @@ export function generateSponsorOffersForClub(
     picked.push(candidates.splice(idx, 1)[0]!);
   }
 
+  // 4 balanced strategic profiles so there is always a real trade-off (no single "strictly better" offer)
+  const PROFILES: Array<{
+    tag: string;
+    perRoundMult: number;
+    signingMult: number;
+    winBonusMult: number;
+    durationRange: [number, number];
+  }> = [
+    // 1. Estável: maior receita fixa por rodada, luvas baixas, bônus de vitória menor
+    { tag: 'Estável', perRoundMult: 1.28, signingMult: 0.55, winBonusMult: 0.55, durationRange: [22, 28] },
+    // 2. Luvas Altas: muito dinheiro imediato, mas fixo por rodada menor e contrato longo
+    { tag: 'Luvas Altas', perRoundMult: 0.72, signingMult: 1.85, winBonusMult: 0.7, durationRange: [32, 40] },
+    // 3. Meta de Vitórias: fixo baixo, mas bônus por vitória altíssimo (alto risco/retorno)
+    { tag: 'Por Vitórias', perRoundMult: 0.68, signingMult: 0.85, winBonusMult: 2.35, durationRange: [18, 24] },
+    // 4. Curto Prazo: contrato bem curto e flexível, valores equilibrados
+    { tag: 'Curto Prazo', perRoundMult: 0.94, signingMult: 0.8, winBonusMult: 1.0, durationRange: [12, 16] },
+  ];
+
+  // Use a unified tier anchor based on club reputation so all 4 offers compete on trade-offs
+  const anchor = picked[0]!;
+  const baseScale = divMult * repMult;
+
   return picked.map((tpl, i) => {
-    const variance = 0.9 + rng.next() * 0.25;
-    const scale = divMult * repMult * variance;
-    const duration = rng.pick(tpl.durations);
-    const round10k = (n: number) => Math.max(10_000, Math.round(n / 10_000) * 10_000);
+    const profile = PROFILES[i % PROFILES.length]!;
+    const variance = 0.96 + rng.next() * 0.08;
+    const scale = baseScale * variance;
+    const duration = rng.int(profile.durationRange[0], profile.durationRange[1]);
+    const round5k = (n: number) => Math.max(10_000, Math.round(n / 5_000) * 5_000);
     return {
       id: `spon-${club.id}-${world.seasonYear}-r${world.currentRound}-${i + 1}-${rng.int(100, 999)}`,
-      name: tpl.name,
-      tier: tpl.tier,
-      perRoundRevenue: round10k(tpl.basePerRound * scale),
-      signingBonus: round10k(tpl.baseSigning * scale),
-      winBonus: Math.max(5_000, Math.round((tpl.baseWinBonus * scale) / 5_000) * 5_000),
+      name: `${tpl.name} (${profile.tag})`,
+      tier: anchor.tier,
+      perRoundRevenue: round5k(anchor.basePerRound * scale * profile.perRoundMult),
+      signingBonus: round5k(anchor.baseSigning * scale * profile.signingMult),
+      winBonus: Math.max(5_000, Math.round((anchor.baseWinBonus * scale * profile.winBonusMult) / 5_000) * 5_000),
       durationRounds: duration,
-      minReputation: tpl.minReputation,
+      minReputation: anchor.minReputation,
     };
   });
 }
@@ -393,9 +416,12 @@ export function applySponsorRoundPayouts(
   completedMatches: MatchLiveState[],
   rng: Rng,
 ): void {
+  const playedClubIds = new Set<string>();
   const winnerClubIds = new Set<string>();
   for (const match of completedMatches) {
     if (match.isNationalMatch) continue;
+    playedClubIds.add(match.home.clubId);
+    playedClubIds.add(match.away.clubId);
     if (match.homeGoals > match.awayGoals) {
       winnerClubIds.add(match.home.clubId);
     } else if (match.awayGoals > match.homeGoals) {
@@ -412,6 +438,9 @@ export function applySponsorRoundPayouts(
       }
       continue;
     }
+
+    // Only pay and consume 1 sponsor round when the club actually played a match
+    if (!playedClubIds.has(club.id)) continue;
 
     const won = winnerClubIds.has(club.id);
     const revenue = club.sponsor.perRoundRevenue + (won ? club.sponsor.winBonus : 0);

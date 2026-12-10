@@ -36,6 +36,7 @@ export function CareerTab({ room, onSend }: CareerTabProps) {
   const [ntSubTab, setNtSubTab] = useState<'LINEUP' | 'CALLUP'>('LINEUP');
   const [selectedNtPlayerId, setSelectedNtPlayerId] = useState<string | null>(null);
   const [draftCallUp, setDraftCallUp] = useState<string[] | null>(null);
+  const [confirmResignClub, setConfirmResignClub] = useState(false);
 
   const openOffers = useMemo(() => {
     if (!viewer) return [];
@@ -158,7 +159,7 @@ export function CareerTab({ room, onSend }: CareerTabProps) {
             </div>
           </div>
 
-          <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3 text-xs space-y-1">
+          <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3 text-xs space-y-2">
             <p className="text-slate-400">
               Clube atual:{' '}
               <strong className="text-white">
@@ -171,6 +172,46 @@ export function CareerTab({ room, onSend }: CareerTabProps) {
                 {nationalTeam ? nationalTeam.name : 'Nenhuma'}
               </strong>
             </p>
+
+            {myClub && (
+              <div className="pt-2 border-t border-slate-800">
+                {confirmResignClub ? (
+                  <div className="space-y-1.5">
+                    <p className="text-[11px] font-bold text-rose-300">
+                      Tem certeza? Você deixará o {myClub.name} e receberá propostas de outros clubes.
+                    </p>
+                    <div className="flex gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onSend({ type: 'career:resign_club' });
+                          setConfirmResignClub(false);
+                        }}
+                        className="flex-1 rounded-lg bg-rose-600 px-2.5 py-1.5 text-[11px] font-black text-white hover:bg-rose-500 cursor-pointer"
+                      >
+                        Confirmar Rescisão
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmResignClub(false)}
+                        className="rounded-lg bg-slate-800 px-2.5 py-1.5 text-[11px] font-bold text-slate-300 hover:bg-slate-700 cursor-pointer"
+                      >
+                        Cancelar
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmResignClub(true)}
+                    className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-1.5 text-[11px] font-bold text-rose-200 hover:bg-rose-500/20 cursor-pointer"
+                  >
+                    <LogOut className="h-3.5 w-3.5" />
+                    Pedir Demissão / Mudar de Clube
+                  </button>
+                )}
+              </div>
+            )}
           </div>
 
           <div className="space-y-2">

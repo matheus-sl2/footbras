@@ -32,6 +32,7 @@ import {
   finalizeRound,
   promoteYouthProspect,
   releaseYouthProspect,
+  resignClub,
   resignNationalTeam,
   respondHumanTransferOffer,
   respondJobOffer,
@@ -842,6 +843,31 @@ export class RoomManager {
           managers: true,
           jobOffers: true,
           nationalTeamIds: Object.keys(room.world.nationalTeams),
+          news: true,
+        });
+        break;
+      }
+
+      case 'career:resign_club': {
+        if (room.phase !== 'BETWEEN_ROUNDS' && room.phase !== 'POST_MATCH') return;
+        const oldClubId = manager.clubId;
+        const rng = createRng(
+          room.world.seed + room.world.seasonYear * 733 + room.world.currentRound * 29 + Date.now() % 1000,
+        );
+        const res = resignClub(room.world, room.managers, manager, rng);
+        if (!res.ok) {
+          return this.sendError(code, managerId, 'RESIGN_CLUB_FAILED', res.reason);
+        }
+        this.sendToast(
+          code,
+          managerId,
+          'info',
+          `Você rescindiu com o ${res.oldClubName}. ${res.offersCreated} novas propostas de clubes chegaram!`,
+        );
+        this.patchAndScheduleSave(room, {
+          managers: true,
+          clubIds: oldClubId ? [oldClubId] : [],
+          jobOffers: true,
           news: true,
         });
         break;

@@ -78,6 +78,7 @@ export type ClientMessage =
   | { type: 'transfer:toggle_list'; playerId: string; listed: boolean }
   | { type: 'transfer:return_loan'; playerId: string }
   | { type: 'career:respond_job_offer'; offerId: string; accept: boolean }
+  | { type: 'career:resign_club' }
   | { type: 'career:resign_national_team' }
   | { type: 'national:call_up'; squadPlayerIds: string[] }
   | { type: 'national:auto_call_up' }
