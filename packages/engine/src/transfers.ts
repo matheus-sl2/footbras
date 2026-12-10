@@ -489,23 +489,62 @@ export function respondHumanTransferOffer(
   return { ok: true, cancelledCompetingOffers, unreadyManagerIds };
 }
 
+function effectiveClubTier(club: Club): number {
+  if (club.division === 'A') return 4;
+  if (club.division === 'B') return 3;
+  if (club.division === 'C') return 2;
+  if (club.division === 'D') return 1;
+  // Foreign club ('EXT'): map reputation to equivalent tier
+  if (club.reputation >= 76) return 4;
+  if (club.reputation >= 68) return 3;
+  if (club.reputation >= 60) return 2;
+  return 1;
+}
+
+function getDivisionStepMultipliers(
+  sellerClub: Club | undefined,
+  buyerClub: Club | undefined,
+  player: Player,
+): { feeMult: number; salaryMult: number; gap: number } {
+  if (!buyerClub) return { feeMult: 1, salaryMult: 1, gap: 0 };
+  const buyerTier = effectiveClubTier(buyerClub);
+  if (!sellerClub) {
+    // Free agent: high-OVR players still demand higher salary to sign with lower-division clubs
+    const playerTier = player.strength >= 74 ? 4 : player.strength >= 66 ? 3 : player.strength >= 58 ? 2 : 1;
+    const gap = Math.max(0, playerTier - buyerTier);
+    const salaryMult = gap >= 3 ? 2.3 : gap === 2 ? 1.65 : gap === 1 ? 1.25 : 1.0;
+    return { feeMult: 1, salaryMult, gap };
+  }
+  const sellerTier = effectiveClubTier(sellerClub);
+  const gap = Math.max(0, sellerTier - buyerTier);
+  if (gap === 0) return { feeMult: 1, salaryMult: 1, gap: 0 };
+  if (gap === 1) return { feeMult: 1.25, salaryMult: 1.35, gap: 1 };
+  if (gap === 2) return { feeMult: 1.65, salaryMult: 1.9, gap: 2 };
+  // 3 tiers below (e.g., Serie A / Top Europe -> Serie D)
+  return { feeMult: 2.2, salaryMult: 2.8, gap: 3 };
+}
+
 function minimumAcceptablePrice(
   player: Player,
   sellerClub: Club | undefined,
   sellerSquadCount: number,
+  buyerClub?: Club,
 ): number | null {
   if (!sellerClub) return 0; // Free agent
   if (sellerSquadCount <= MIN_SQUAD_SIZE) return null; // Won't sell below min squad
   const isStarter = sellerClub.lineup.includes(player.id);
   // Unhappy player or dissatisfied reserve: seller accepts a lower fee (15-20% discount)
   const isUnhappy = player.morale < 60 || (!isStarter && player.morale < 72);
+  let base: number;
   if (player.listedForSale) {
-    return Math.round(player.marketValue * (isUnhappy ? 0.78 : 0.9));
+    base = player.marketValue * (isUnhappy ? 0.78 : 0.9);
+  } else if (isUnhappy) {
+    base = player.marketValue * 0.92;
+  } else {
+    base = player.marketValue * 1.15;
   }
-  if (isUnhappy) {
-    return Math.round(player.marketValue * 0.92);
-  }
-  return Math.round(player.marketValue * 1.15);
+  const { feeMult } = getDivisionStepMultipliers(sellerClub, buyerClub, player);
+  return Math.round(base * feeMult);
 }
 
 function minimumAcceptableLoanTerms(
@@ -587,8 +626,10 @@ export function resolvePendingAIOffers(
       } else {
         const isStarter = sellerClub ? sellerClub.lineup.includes(player.id) : false;
         const isUnhappy = player.morale < 60 || (!isStarter && player.morale < 72);
+        const step = getDivisionStepMultipliers(sellerClub, buyer, player);
+        const buyerMinPrice = minimumAcceptablePrice(player, sellerClub, sellerSquadCount, buyer);
         const minSalary = Math.round(
-          player.salary * (player.clubId ? (isUnhappy ? 0.95 : 1.0) : 0.85),
+          player.salary * (player.clubId ? (isUnhappy ? 0.95 : 1.0) : 0.85) * step.salaryMult,
         );
         const swapValue = (offer.swapPlayerIds ?? []).reduce((sum, sid) => {
           const sp = world.players[sid];
@@ -596,11 +637,15 @@ export function resolvePendingAIOffers(
           return sum + Math.round(sp.marketValue * 0.85);
         }, 0);
         const effectiveOfferValue = offer.amount + swapValue;
-        const priceOk = minPrice !== null && effectiveOfferValue >= minPrice;
+        const priceOk = buyerMinPrice !== null && effectiveOfferValue >= buyerMinPrice;
         const salaryOk = offer.offeredSalary >= minSalary;
 
         if (!priceOk || !salaryOk || !buyerOk) {
-          rejectedImmediately.push({ offer });
+          const reason =
+            step.gap >= 1 && buyerMinPrice !== null && (!priceOk || !salaryOk)
+              ? `${player.name} exigiu taxa/salário muito maiores para descer ${step.gap} divisão(ões) (mín. aprox. R$ ${(buyerMinPrice / 1_000_000).toFixed(2)}M e salário R$ ${(minSalary / 1000).toFixed(0)} mil).`
+              : undefined;
+          rejectedImmediately.push({ offer, reason });
           continue;
         }
 

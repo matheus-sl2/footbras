@@ -19,6 +19,7 @@ export const MAX_STADIUM_LEVEL = 5;
 export const MAX_YOUTH_LEVEL = 5;
 export const MAX_YOUTH_SQUAD = 8;
 export const YOUTH_SCOUT_COOLDOWN = 4;
+export const MAX_YOUTH_SCOUTS_PER_SEASON = 2;
 const MAX_PRO_SQUAD_SIZE = 32;
 
 const YOUTH_FIRST_NAMES = [
@@ -595,6 +596,12 @@ export function scoutYouthProspects(
   if (!club) return { ok: false, reason: 'Clube não encontrado.' };
 
   club.youthSquad = club.youthSquad ?? [];
+  if ((club.youthScoutsUsedSeason ?? 0) >= MAX_YOUTH_SCOUTS_PER_SEASON) {
+    return {
+      ok: false,
+      reason: `Limite de ${MAX_YOUTH_SCOUTS_PER_SEASON} peneiras por temporada atingido. Novas peneiras abrem na próxima temporada.`,
+    };
+  }
   if (club.youthSquad.length >= MAX_YOUTH_SQUAD) {
     return {
       ok: false,
@@ -622,6 +629,7 @@ export function scoutYouthProspects(
 
   club.cash -= cost;
   club.lastYouthScoutRound = world.currentRound;
+  club.youthScoutsUsedSeason = (club.youthScoutsUsedSeason ?? 0) + 1;
   const slots = Math.min(2, MAX_YOUTH_SQUAD - club.youthSquad.length);
   const added: YouthProspect[] = [];
   for (let i = 0; i < slots; i++) {
@@ -753,6 +761,7 @@ export function evolveYouthAcademiesEndOfSeason(
   for (const club of Object.values(world.clubs)) {
     if (club.isForeign) continue;
     club.lastYouthScoutRound = -99;
+    club.youthScoutsUsedSeason = 0;
     const lvl = club.youthAcademyLevel ?? 1;
     const current = club.youthSquad ?? [];
     const kept: YouthProspect[] = [];

@@ -1196,6 +1196,19 @@ export function MarketTab({ room, onSend }: MarketTabProps) {
               </div>
             )}
 
+            {modalPlayer.clubId !== null && offerType === 'BUY' && (() => {
+              const seller = room.world.clubs[modalPlayer.clubId];
+              const rank = (c: { division: string; reputation: number }) =>
+                c.division === 'A' ? 4 : c.division === 'B' ? 3 : c.division === 'C' ? 2 : c.division === 'D' ? 1 : c.reputation >= 76 ? 4 : c.reputation >= 68 ? 3 : 2;
+              const gap = seller ? Math.max(0, rank(seller) - rank(myClub)) : 0;
+              if (gap <= 0) return null;
+              return (
+                <div className="rounded-xl border border-amber-500/40 bg-amber-950/30 p-2.5 text-[11px] text-amber-200">
+                  <strong>⚠️ Divisão superior (+{gap}):</strong> Contratar um atleta de patamar acima exige taxa e salário bem maiores para convencê-lo a descer de divisão.
+                </div>
+              );
+            })()}
+
             <div className="rounded-xl border border-sky-500/30 bg-sky-950/30 p-3 text-[11px] text-sky-200">
               {offerType === 'LOAN' ? (
                 <>

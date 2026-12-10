@@ -103,7 +103,11 @@ export function calculateTeamSectorStrengths(
 
   const missingPlayers = Math.max(0, 11 - onPitchEntries.length);
   if (missingPlayers > 0) {
-    const penalty = Math.max(0.55, 1 - missingPlayers * 0.12);
+    // Progressive disadvantage: 1 sent off ≈ -10%, 2 ≈ -24%, 3 ≈ -42%, 4+ ≈ -55%
+    const penalty = Math.max(
+      0.45,
+      1 - missingPlayers * 0.085 - missingPlayers * missingPlayers * 0.018,
+    );
     def *= penalty;
     mid *= penalty;
     atk *= penalty;
@@ -650,7 +654,10 @@ export function stepMatchMinute(
         : team.tactics.style === 'DEFENSIVO'
           ? -0.03
           : 0;
-    const outfieldDrain = baseMarkingDrain + styleAdjust;
+    const activeOnPitchCount = team.onPitch.filter((id) => Boolean(id) && Boolean(players[id])).length;
+    const missingForDrain = Math.max(0, 11 - activeOnPitchCount);
+    const shortHandedDrainMult = 1 + missingForDrain * 0.12;
+    const outfieldDrain = (baseMarkingDrain + styleAdjust) * shortHandedDrainMult;
     const gkDrain =
       team.tactics.marking === 'PESADA'
         ? 0.22

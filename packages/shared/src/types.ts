@@ -155,6 +155,7 @@ export interface Club {
   youthAcademyLevel?: number;
   youthSquad?: YouthProspect[];
   lastYouthScoutRound?: number;
+  youthScoutsUsedSeason?: number;
   lineup: string[];
   bench: string[];
   tactics: ClubTactics;

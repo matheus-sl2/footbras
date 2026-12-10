@@ -24,6 +24,7 @@ import {
   MAX_STADIUM_CAPACITY,
   MAX_STADIUM_LEVEL,
   MAX_YOUTH_LEVEL,
+  MAX_YOUTH_SCOUTS_PER_SEASON,
   MAX_YOUTH_SQUAD,
   STADIUM_LEVEL_INFO,
   YOUTH_LEVEL_INFO,
@@ -117,6 +118,8 @@ export function ClubTab({ room, onSend }: ClubTabProps) {
   const youthLvlQuote = getYouthAcademyUpgradeQuote(youthLevel);
   const youthScoutCost = getYouthScoutCost(youthLevel);
   const youthSquad = club?.youthSquad ?? [];
+  const youthScoutsUsed = club?.youthScoutsUsedSeason ?? 0;
+  const youthScoutLimitReached = youthScoutsUsed >= MAX_YOUTH_SCOUTS_PER_SEASON;
   const lastScout = club?.lastYouthScoutRound ?? -99;
   const scoutCooldownRemaining =
     room.world.currentRound - lastScout >= 0 &&
@@ -761,12 +764,17 @@ export function ClubTab({ room, onSend }: ClubTabProps) {
                       Peneira / Olheiros
                     </p>
                     <p className="text-[11px] text-slate-400 mt-0.5">
-                      Busca até 2 novas promessas (15–18 anos) para o seu Sub-20. Cooldown de {YOUTH_SCOUT_COOLDOWN} rodadas.
+                      Busca até 2 novas promessas (15–18 anos) para o seu Sub-20. Limite de{' '}
+                      <strong className="text-cyan-300">
+                        {youthScoutsUsed}/{MAX_YOUTH_SCOUTS_PER_SEASON}
+                      </strong>{' '}
+                      por temporada (cooldown {YOUTH_SCOUT_COOLDOWN} rodadas).
                     </p>
                   </div>
                   <button
                     type="button"
                     disabled={
+                      youthScoutLimitReached ||
                       youthSquad.length >= MAX_YOUTH_SQUAD ||
                       scoutCooldownRemaining > 0 ||
                       availableCash < youthScoutCost
@@ -774,11 +782,13 @@ export function ClubTab({ room, onSend }: ClubTabProps) {
                     onClick={() => onSend({ type: 'club:scout_youth' })}
                     className="min-h-[38px] rounded-xl bg-cyan-400 px-3 py-1.5 text-xs font-black text-slate-950 hover:bg-cyan-300 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
                   >
-                    {scoutCooldownRemaining > 0
-                      ? `Disponível em ${scoutCooldownRemaining} rodada(s)`
-                      : youthSquad.length >= MAX_YOUTH_SQUAD
-                        ? 'Base Lotada (8/8)'
-                        : `Fazer Peneira (${formatCurrency(youthScoutCost)})`}
+                    {youthScoutLimitReached
+                      ? `Limite anual atingido (${MAX_YOUTH_SCOUTS_PER_SEASON}/${MAX_YOUTH_SCOUTS_PER_SEASON})`
+                      : scoutCooldownRemaining > 0
+                        ? `Disponível em ${scoutCooldownRemaining} rodada(s)`
+                        : youthSquad.length >= MAX_YOUTH_SQUAD
+                          ? 'Base Lotada (8/8)'
+                          : `Fazer Peneira (${formatCurrency(youthScoutCost)})`}
                   </button>
                 </div>
               </section>
