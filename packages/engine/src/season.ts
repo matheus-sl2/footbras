@@ -238,7 +238,15 @@ export function finalizeRound(
       playedIds.add(m.away.clubId);
     }
   }
+  const humanClubIds = new Set(
+    Object.values(managers)
+      .filter((m) => !m.aiTakeover && m.clubId)
+      .map((m) => m.clubId!),
+  );
   for (const club of Object.values(world.clubs)) {
+    // Do NOT auto-rewrite a human manager's lineup when someone is suspended/injured;
+    // let the human manager choose who replaces them in the Squad screen!
+    if (humanClubIds.has(club.id)) continue;
     if (club.isForeign && !playedIds.has(club.id)) continue;
     ensureValidLineup(club, world, rng);
   }

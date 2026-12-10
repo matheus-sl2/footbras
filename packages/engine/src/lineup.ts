@@ -440,7 +440,7 @@ export function validateLineupChange(
     if (!p || p.clubId !== club.id) {
       return { ok: false, reason: 'Jogador não pertence ao clube.' };
     }
-    if (!isPlayerAvailable(p)) {
+    if (!isPlayerAvailable(p) && !club.lineup.includes(id)) {
       return {
         ok: false,
         reason: `${p.name} está suspenso ou lesionado e não pode ser escalado.`,
@@ -465,7 +465,7 @@ export function validateLineupChange(
     if (!p || p.clubId !== club.id) {
       return { ok: false, reason: 'Reserva não pertence ao clube.' };
     }
-    if (!isPlayerAvailable(p)) {
+    if (!isPlayerAvailable(p) && !club.bench.includes(id)) {
       return {
         ok: false,
         reason: `${p.name} está suspenso ou lesionado e não pode ir para o banco.`,

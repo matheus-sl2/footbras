@@ -980,6 +980,25 @@ export class RoomManager {
 
       case 'round:toggle_ready': {
         if (room.phase !== 'BETWEEN_ROUNDS') return;
+        if (msg.ready && manager.clubId) {
+          const club = room.world.clubs[manager.clubId];
+          if (club) {
+            const invalidNames = [...club.lineup, ...club.bench]
+              .map((id) => room.world.players[id])
+              .filter((p): p is NonNullable<typeof p> => Boolean(p) && (p.suspendedMatches > 0 || p.injuredMatches > 0))
+              .map((p) => p.name);
+            if (invalidNames.length > 0) {
+              manager.ready = false;
+              this.patchAndScheduleSave(room, { managers: true });
+              return this.sendError(
+                code,
+                managerId,
+                'UNAVAILABLE_IN_LINEUP',
+                `Substitua antes de jogar: ${invalidNames.join(', ')} (suspenso/lesionado).`,
+              );
+            }
+          }
+        }
         manager.ready = msg.ready;
         if (this.areAllActiveManagersReady(room)) {
           await this.startLiveMatchday(room);

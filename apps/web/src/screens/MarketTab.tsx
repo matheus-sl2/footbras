@@ -27,6 +27,7 @@ export function MarketTab({ room, onSend }: MarketTabProps) {
   const [maxOvr, setMaxOvr] = useState<string>('');
   const [minAge, setMinAge] = useState<string>('');
   const [maxAge, setMaxAge] = useState<string>('');
+  const [maxValueFilter, setMaxValueFilter] = useState<string>('ALL');
   const [sortBy, setSortBy] = useState<'OVR_DESC' | 'VALUE_ASC' | 'AGE_ASC' | 'GOALS_DESC'>('OVR_DESC');
 
   const foreignLeagues = useMemo(() => {
@@ -108,6 +109,12 @@ export function MarketTab({ room, onSend }: MarketTabProps) {
     const maxOvrNum = maxOvr !== '' ? Number(maxOvr) : null;
     const minAgeNum = minAge !== '' ? Number(minAge) : null;
     const maxAgeNum = maxAge !== '' ? Number(maxAge) : null;
+    const maxValNum =
+      maxValueFilter === 'ALL'
+        ? null
+        : maxValueFilter === 'AFFORDABLE'
+          ? Math.max(0, myClub.cash - myClub.reservedFunds)
+          : Number(maxValueFilter);
 
     return Object.values(room.world.players)
       .filter((p) => p.clubId !== myClub.id)
@@ -117,6 +124,11 @@ export function MarketTab({ room, onSend }: MarketTabProps) {
       .filter((p) => (maxOvrNum !== null && !Number.isNaN(maxOvrNum) ? p.strength <= maxOvrNum : true))
       .filter((p) => (minAgeNum !== null && !Number.isNaN(minAgeNum) ? p.age >= minAgeNum : true))
       .filter((p) => (maxAgeNum !== null && !Number.isNaN(maxAgeNum) ? p.age <= maxAgeNum : true))
+      .filter((p) => {
+        if (maxValNum === null || Number.isNaN(maxValNum)) return true;
+        const effectivePrice = p.clubId === null ? 0 : p.marketValue;
+        return effectivePrice <= maxValNum;
+      })
       .filter((p) => {
         if (originFilter === 'FREE') return p.clubId === null;
         if (originFilter === 'LISTED') return p.listedForSale;
@@ -165,6 +177,7 @@ export function MarketTab({ room, onSend }: MarketTabProps) {
     maxOvr,
     minAge,
     maxAge,
+    maxValueFilter,
     sortBy,
   ]);
 
@@ -177,6 +190,7 @@ export function MarketTab({ room, onSend }: MarketTabProps) {
     maxOvr !== '' ||
     minAge !== '' ||
     maxAge !== '' ||
+    maxValueFilter !== 'ALL' ||
     sortBy !== 'OVR_DESC';
 
   const clearMarketFilters = () => {
@@ -188,6 +202,7 @@ export function MarketTab({ room, onSend }: MarketTabProps) {
     setMaxOvr('');
     setMinAge('');
     setMaxAge('');
+    setMaxValueFilter('ALL');
     setSortBy('OVR_DESC');
   };
 
@@ -663,6 +678,24 @@ export function MarketTab({ room, onSend }: MarketTabProps) {
                 className="w-12 bg-transparent text-center text-xs font-bold text-white placeholder:text-slate-600 focus:outline-none tabular-nums"
               />
             </div>
+
+            <select
+              aria-label="Filtrar por valor máximo"
+              value={maxValueFilter}
+              onChange={(e) => setMaxValueFilter(e.target.value)}
+              className="min-h-[36px] rounded-lg border border-slate-700 bg-slate-950 px-2.5 text-xs font-bold text-white"
+            >
+              <option value="ALL">Qualquer valor</option>
+              <option value="AFFORDABLE">Cabe no meu caixa ({formatCurrency(availableCash)})</option>
+              <option value="500000">Até R$ 500 mil</option>
+              <option value="1000000">Até R$ 1M</option>
+              <option value="2000000">Até R$ 2M</option>
+              <option value="5000000">Até R$ 5M</option>
+              <option value="10000000">Até R$ 10M</option>
+              <option value="25000000">Até R$ 25M</option>
+              <option value="50000000">Até R$ 50M</option>
+              <option value="100000000">Até R$ 100M</option>
+            </select>
 
             <select
               aria-label="Ordenar jogadores"

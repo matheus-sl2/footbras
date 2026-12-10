@@ -246,7 +246,10 @@ export function TacticalPitch({
           : null;
         const delta = player ? computeEffectiveDelta(player, slot.position) : 0;
         const hasYellow = Boolean(player && yellowSet.has(player.id));
-        const isInjuredOnPitch = Boolean(player && injuredSet.has(player.id));
+        const isInjuredOnPitch = Boolean(
+          player && (injuredSet.has(player.id) || player.injuredMatches > 0),
+        );
+        const isSuspendedOnPitch = Boolean(player && player.suspendedMatches > 0);
 
         return (
           <button
@@ -332,7 +335,14 @@ export function TacticalPitch({
                       isGoalkeeper={slot.position === 'GOL'}
                       size={34}
                     />
-                    {isInjuredOnPitch ? (
+                    {isSuspendedOnPitch ? (
+                      <span
+                        className="absolute -top-1 -right-1 flex h-4 px-1 items-center justify-center rounded bg-rose-600 text-[8px] font-black text-white shadow-md ring-1 ring-white"
+                        title={`Suspenso (${player.suspendedMatches}j) — substitua antes do jogo!`}
+                      >
+                        SUSP
+                      </span>
+                    ) : isInjuredOnPitch ? (
                       <span
                         className="absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-rose-600 text-[9px] font-black text-white shadow-md ring-1 ring-white"
                         title="Jogador lesionado! Substitua-o."

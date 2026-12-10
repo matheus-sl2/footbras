@@ -95,15 +95,6 @@ export function SquadTab({ room, onSend }: SquadTabProps) {
     const pA = room.world.players[idA];
     const pB = room.world.players[idB];
     if (!pA || !pB) return;
-    if (
-      pA.suspendedMatches > 0 ||
-      pA.injuredMatches > 0 ||
-      pB.suspendedMatches > 0 ||
-      pB.injuredMatches > 0
-    ) {
-      setLocalError('Jogador suspenso ou lesionado não pode ser escalado.');
-      return;
-    }
 
     const newLineup = [...club.lineup];
     const newBench = [...club.bench];
@@ -115,6 +106,22 @@ export function SquadTab({ room, onSend }: SquadTabProps) {
 
     const aIsOther = idxLineupA === -1 && idxBenchA === -1;
     const bIsOther = idxLineupB === -1 && idxBenchB === -1;
+
+    const aUnavail = pA.suspendedMatches > 0 || pA.injuredMatches > 0;
+    const bUnavail = pB.suspendedMatches > 0 || pB.injuredMatches > 0;
+
+    // Allow swapping an unavailable player OUT of lineup/bench, but never INTO lineup/bench
+    if ((aIsOther && aUnavail) || (bIsOther && bUnavail)) {
+      setLocalError('Jogador suspenso ou lesionado não pode ser escalado.');
+      return;
+    }
+    if ((idxLineupA !== -1 && bUnavail) || (idxLineupB !== -1 && aUnavail)) {
+      // Allow moving unavailable starter to bench? No — must swap with an available non-listed or available bench player
+      if (!(aIsOther || bIsOther)) {
+        setLocalError('Troque o jogador suspenso/lesionado por um atleta disponível dos Não Relacionados (ou do banco).');
+        return;
+      }
+    }
 
     if (aIsOther && bIsOther) {
       setSelectedId(idB);
@@ -181,8 +188,22 @@ export function SquadTab({ room, onSend }: SquadTabProps) {
     ? Object.values(room.managers).find((m) => m.clubId === oppClub.id)
     : undefined;
 
+  const unavailableInSquad = [...club.lineup, ...club.bench]
+    .map((id) => room.world.players[id])
+    .filter((p): p is NonNullable<typeof p> => Boolean(p) && (p.suspendedMatches > 0 || p.injuredMatches > 0));
+
   return (
     <div className="space-y-4">
+      {unavailableInSquad.length > 0 && (
+        <div className="rounded-xl border border-rose-500/50 bg-rose-950/40 px-4 py-2.5 text-xs font-bold text-rose-200 flex flex-wrap items-center justify-between gap-2">
+          <span>
+            ⚠️ Atenção: você tem {unavailableInSquad.length} jogador(es) suspenso(s)/lesionado(s) na escalação (
+            {unavailableInSquad.map((p) => `${p.name} — ${p.suspendedMatches > 0 ? 'Suspenso' : 'Lesionado'}`).join(', ')}
+            ). Clique nele para substituir antes de ficar pronto!
+          </span>
+        </div>
+      )}
+
       {/* Compact Next Match Strip */}
       {nextFixture && oppClub && (
         <section className="rounded-xl border border-[#1f3560] bg-[#091630]/90 px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">

@@ -399,7 +399,8 @@ export function FifaSquadBoard({
 
   const handleCardClick = (player: Player, group: 'BENCH' | 'RESERVE') => {
     const unavailable = player.suspendedMatches > 0 || player.injuredMatches > 0;
-    if (unavailable) return;
+    // Block selecting unavailable players from Non-Listed Reserves, but allow clicking unavailable players already on BENCH to swap them out!
+    if (unavailable && group === 'RESERVE') return;
 
     if (mode === 'PREMATCH' && lineupIds.length < 11 && onPromoteToOpenSlot) {
       onPromoteToOpenSlot(player.id, 'LINEUP');
@@ -747,6 +748,13 @@ export function FifaSquadBoard({
                         >
                           {p.name}
                         </p>
+                        {(p.suspendedMatches > 0 || p.injuredMatches > 0) && (
+                          <span className="mt-0.5 inline-block rounded bg-rose-600/90 px-1.5 py-0.5 text-[9px] font-black text-white">
+                            {p.suspendedMatches > 0
+                              ? `SUSP (${p.suspendedMatches}j)`
+                              : `LES (${p.injuredMatches}j)`}
+                          </span>
+                        )}
                       </button>
                     );
                   })}

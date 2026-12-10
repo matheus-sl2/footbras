@@ -1,5 +1,6 @@
 import {
   ArrowRight,
+  Check,
   FastForward,
   Pause,
   Play,
@@ -45,6 +46,11 @@ const SPEEDS: Array<{ value: MatchSpeed; label: string }> = [
 export function LiveMatchScreen({ room, onSend }: LiveMatchScreenProps) {
   const [showSubPanel, setShowSubPanel] = useState(false);
   const [selectedLiveId, setSelectedLiveId] = useState<string | null>(null);
+  const [clickedContinue, setClickedContinue] = useState(false);
+
+  useEffect(() => {
+    setClickedContinue(false);
+  }, [room.phase, room.world.currentRound]);
 
   const viewer = room.managers[room.viewerManagerId];
   const myClubId = viewer?.clubId ?? null;
@@ -373,11 +379,28 @@ export function LiveMatchScreen({ room, onSend }: LiveMatchScreenProps) {
               {!room.world.seasonEnded ? (
                 <button
                   type="button"
-                  onClick={() => onSend({ type: 'round:continue_after_match' })}
-                  className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-emerald-500 px-5 py-2 text-sm font-black text-slate-950 hover:bg-emerald-400 cursor-pointer"
+                  disabled={clickedContinue}
+                  onClick={() => {
+                    setClickedContinue(true);
+                    onSend({ type: 'round:continue_after_match' });
+                  }}
+                  className={`inline-flex min-h-[44px] items-center gap-2 rounded-xl px-5 py-2 text-sm font-black transition ${
+                    clickedContinue
+                      ? 'bg-sky-500/25 border border-sky-400/60 text-sky-200 cursor-default'
+                      : 'bg-emerald-500 text-slate-950 hover:bg-emerald-400 cursor-pointer active:scale-95'
+                  }`}
                 >
-                  Continuar para Próxima Rodada
-                  <ArrowRight className="h-4 w-4" />
+                  {clickedContinue ? (
+                    <>
+                      <Check className="h-4 w-4 stroke-[3]" />
+                      {viewer?.isHost ? 'Avançando...' : 'Pronto! Aguardando amigos...'}
+                    </>
+                  ) : (
+                    <>
+                      Continuar para Próxima Rodada
+                      <ArrowRight className="h-4 w-4" />
+                    </>
+                  )}
                 </button>
               ) : viewer?.isHost ? (
                 <button
