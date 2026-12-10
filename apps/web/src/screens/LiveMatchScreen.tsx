@@ -8,7 +8,11 @@ import {
   Trophy,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { computeDivisionStandings } from '@footbras/engine';
+import {
+  computeDivisionStandings,
+  computeGoldenBallRanking,
+  computeTopScorers,
+} from '@footbras/engine';
 import type {
   ClientMessage,
   ClientRoomState,
@@ -19,7 +23,12 @@ import type {
 } from '@footbras/shared';
 import { ClubBadge } from '../components/ClubBadge';
 import { FifaSquadBoard } from '../components/FifaSquadBoard';
-import { playCardSound, playGoalSound, playWhistle } from '../lib/sfx';
+import {
+  playCardSound,
+  playConcededGoalSound,
+  playGoalSound,
+  playWhistle,
+} from '../lib/sfx';
 
 interface LiveMatchScreenProps {
   room: ClientRoomState;
@@ -131,7 +140,11 @@ export function LiveMatchScreen({ room, onSend }: LiveMatchScreenProps) {
       lastEventCountRef.current = myMatch.events.length;
       for (const ev of newEvents) {
         if (ev.type === 'GOAL') {
-          playGoalSound();
+          if (activeControlledId && ev.clubId && ev.clubId !== activeControlledId) {
+            playConcededGoalSound();
+          } else {
+            playGoalSound();
+          }
           break;
         } else if (ev.type === 'FULLTIME') {
           playWhistle('FULLTIME');
@@ -454,18 +467,111 @@ export function LiveMatchScreen({ room, onSend }: LiveMatchScreenProps) {
         />
       )}
 
-      {/* End of season summary */}
-      {room.phase === 'POST_MATCH' && room.world.seasonEnded && (
-        <div className="rounded-2xl border border-amber-400/40 bg-gradient-to-r from-amber-950/50 to-emerald-950/40 p-5 space-y-2">
-          <h2 className="text-lg font-black text-amber-300 flex items-center gap-2">
-            <Trophy className="h-5 w-5" />
-            Fim da Temporada {room.world.seasonYear}!
-          </h2>
-          <p className="text-xs text-slate-200">
-            Todas as rodadas e copas foram concluídas. Confira as tabelas e avance para a próxima temporada com acesso, rebaixamento e revelações da base!
-          </p>
-        </div>
-      )}
+      {/* End of season summary with all champions */}
+      {room.phase === 'POST_MATCH' && room.world.seasonEnded && (() => {
+        const wFull = room.world as unknown as WorldState;
+        const isEu = room.world.worldMode === 'EUROPE';
+        const champA = computeDivisionStandings(wFull, 'A')[0]?.clubName ?? 'N/D';
+        const champB = !isEu ? computeDivisionStandings(wFull, 'B')[0]?.clubName : undefined;
+        const champC = !isEu ? computeDivisionStandings(wFull, 'C')[0]?.clubName : undefined;
+        const champD = !isEu ? computeDivisionStandings(wFull, 'D')[0]?.clubName : undefined;
+        const cupComp = room.world.competitions['copa-do-brasil'];
+        const cupChamp = cupComp?.championClubId ? room.world.clubs[cupComp.championClubId]?.name : undefined;
+        const priContComp = room.world.competitions[isEu ? 'champions-league' : 'libertadores'];
+        const priContChamp = priContComp?.championClubId ? room.world.clubs[priContComp.championClubId]?.name : undefined;
+        const secContComp = room.world.competitions[isEu ? 'europa-league' : 'sul-americana'];
+        const secContChamp = secContComp?.championClubId ? room.world.clubs[secContComp.championClubId]?.name : undefined;
+        const caComp = room.world.competitions['copa-america'];
+        const caChamp = caComp?.championClubId ? room.world.nationalTeams?.[caComp.championClubId]?.name : undefined;
+        const topScorer = computeTopScorers(wFull, 1)[0];
+        const goldenBall = computeGoldenBallRanking(wFull, 1)[0];
+
+        return (
+          <div className="rounded-2xl border border-amber-400/40 bg-gradient-to-r from-amber-950/50 to-emerald-950/40 p-5 space-y-4">
+            <div>
+              <h2 className="text-lg font-black text-amber-300 flex items-center gap-2">
+                <Trophy className="h-5 w-5" />
+                Fim da Temporada {room.world.seasonYear} — Quadro de Campeões!
+              </h2>
+              <p className="text-xs text-slate-200 mt-0.5">
+                Todas as competições foram concluídas! Os títulos e prêmios abaixo ficarão salvos na Galeria de Campeões.
+              </p>
+            </div>
+            <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4 text-xs">
+              <div className="rounded-xl border border-emerald-500/30 bg-slate-950/70 p-3">
+                <span className="text-[10px] font-bold uppercase text-emerald-400">
+                  {isEu ? (room.world.primaryLeagueName ?? 'Liga') : 'Brasileirão Série A'}
+                </span>
+                <p className="mt-0.5 text-sm font-black text-white">🏆 {champA}</p>
+              </div>
+              {cupChamp && (
+                <div className="rounded-xl border border-amber-500/30 bg-slate-950/70 p-3">
+                  <span className="text-[10px] font-bold uppercase text-amber-300">
+                    {cupComp?.name ?? 'Copa'}
+                  </span>
+                  <p className="mt-0.5 text-sm font-black text-white">🏆 {cupChamp}</p>
+                </div>
+              )}
+              {priContChamp && (
+                <div className="rounded-xl border border-sky-500/30 bg-slate-950/70 p-3">
+                  <span className="text-[10px] font-bold uppercase text-sky-300">
+                    {priContComp?.name}
+                  </span>
+                  <p className="mt-0.5 text-sm font-black text-white">🏆 {priContChamp}</p>
+                </div>
+              )}
+              {secContChamp && (
+                <div className="rounded-xl border border-indigo-500/30 bg-slate-950/70 p-3">
+                  <span className="text-[10px] font-bold uppercase text-indigo-300">
+                    {secContComp?.name}
+                  </span>
+                  <p className="mt-0.5 text-sm font-black text-white">🏆 {secContChamp}</p>
+                </div>
+              )}
+              {champB && (
+                <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-3">
+                  <span className="text-[10px] font-bold uppercase text-slate-400">Série B</span>
+                  <p className="mt-0.5 font-extrabold text-white">{champB}</p>
+                </div>
+              )}
+              {champC && (
+                <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-3">
+                  <span className="text-[10px] font-bold uppercase text-slate-400">Série C</span>
+                  <p className="mt-0.5 font-extrabold text-white">{champC}</p>
+                </div>
+              )}
+              {champD && (
+                <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-3">
+                  <span className="text-[10px] font-bold uppercase text-slate-400">Série D</span>
+                  <p className="mt-0.5 font-extrabold text-white">{champD}</p>
+                </div>
+              )}
+              {caChamp && (
+                <div className="rounded-xl border border-emerald-500/30 bg-slate-950/70 p-3">
+                  <span className="text-[10px] font-bold uppercase text-emerald-300">Copa América</span>
+                  <p className="mt-0.5 font-extrabold text-white">{caChamp}</p>
+                </div>
+              )}
+              {goldenBall && (
+                <div className="rounded-xl border border-yellow-500/30 bg-slate-950/70 p-3">
+                  <span className="text-[10px] font-bold uppercase text-yellow-300">🏅 Bola de Ouro</span>
+                  <p className="mt-0.5 font-extrabold text-white">
+                    {goldenBall.playerName} <span className="text-slate-400">({goldenBall.clubShortName})</span>
+                  </p>
+                </div>
+              )}
+              {topScorer && (
+                <div className="rounded-xl border border-emerald-500/30 bg-slate-950/70 p-3">
+                  <span className="text-[10px] font-bold uppercase text-emerald-300">⚽ Artilheiro</span>
+                  <p className="mt-0.5 font-extrabold text-white">
+                    {topScorer.playerName} ({topScorer.goals}G)
+                  </p>
+                </div>
+              )}
+            </div>
+          </div>
+        );
+      })()}
 
       <div className="grid gap-6 lg:grid-cols-3">
         {/* Main Match Scoreboard + Narration */}

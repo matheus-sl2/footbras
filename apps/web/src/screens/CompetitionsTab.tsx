@@ -1,4 +1,4 @@
-import { Award, Flag, Globe, Trophy } from 'lucide-react';
+import { Award, Calendar, ChevronLeft, ChevronRight, Crown, Flag, Globe, Trophy } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import {
   computeCompetitionGroupStandings,
@@ -23,6 +23,8 @@ type CompViewTab =
   | 'LIBERTADORES'
   | 'SUL_AMERICANA'
   | 'COPA_AMERICA'
+  | 'CALENDAR'
+  | 'CHAMPIONS'
   | 'AWARDS';
 
 export function CompetitionsTab({ room }: CompetitionsTabProps) {
@@ -34,6 +36,9 @@ export function CompetitionsTab({ room }: CompetitionsTabProps) {
   const [tab, setTab] = useState<CompViewTab>(defaultDiv);
   const [stateCompId, setStateCompId] = useState<string>('est-sp');
   const [awardsCompFilter, setAwardsCompFilter] = useState<string>('ALL');
+  const [calendarRound, setCalendarRound] = useState<number>(room.world.currentRound);
+  const [calendarCompFilter, setCalendarCompFilter] = useState<string>('ALL');
+  const [calendarOnlyMyClub, setCalendarOnlyMyClub] = useState<boolean>(false);
 
   const worldAsFull = room.world as unknown as WorldState;
 
@@ -361,9 +366,327 @@ export function CompetitionsTab({ room }: CompetitionsTabProps) {
           <Award className="h-3.5 w-3.5" />
           Artilharia &amp; Prêmios
         </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setCalendarRound(room.world.currentRound);
+            setTab('CALENDAR');
+          }}
+          className={`min-h-[42px] inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-black transition cursor-pointer ${
+            tab === 'CALENDAR'
+              ? 'bg-cyan-400 text-slate-950'
+              : 'bg-slate-900 border border-slate-800 text-slate-300 hover:bg-slate-800'
+          }`}
+        >
+          <Calendar className="h-3.5 w-3.5" />
+          Calendário
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setTab('CHAMPIONS')}
+          className={`min-h-[42px] inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-black transition cursor-pointer ${
+            tab === 'CHAMPIONS'
+              ? 'bg-amber-300 text-slate-950'
+              : 'bg-slate-900 border border-slate-800 text-slate-300 hover:bg-slate-800'
+          }`}
+        >
+          <Crown className="h-3.5 w-3.5" />
+          Campeões ({room.world.championsHistory.length})
+        </button>
       </div>
 
-      {tab === 'AWARDS' ? (
+      {tab === 'CALENDAR' ? (
+        <section className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={calendarOnlyMyClub || calendarRound <= 1}
+                onClick={() => setCalendarRound((r) => Math.max(1, r - 1))}
+                className="min-h-[36px] rounded-lg border border-slate-700 bg-slate-950 px-2.5 text-slate-200 hover:bg-slate-800 disabled:opacity-40 cursor-pointer"
+                aria-label="Rodada anterior"
+              >
+                <ChevronLeft className="h-4 w-4" />
+              </button>
+
+              <select
+                aria-label="Selecionar rodada do calendário"
+                disabled={calendarOnlyMyClub}
+                value={calendarRound}
+                onChange={(e) => setCalendarRound(Number(e.target.value))}
+                className="min-h-[36px] max-w-[290px] rounded-lg border border-slate-700 bg-slate-950 px-3 text-xs font-bold text-white disabled:opacity-50"
+              >
+                {Array.from({ length: room.world.totalRounds }, (_, i) => i + 1).map((r) => (
+                  <option key={r} value={r}>
+                    R{r}/{room.world.totalRounds} — {room.world.roundLabels?.[r] ?? `Rodada ${r}`}
+                  </option>
+                ))}
+              </select>
+
+              <button
+                type="button"
+                disabled={calendarOnlyMyClub || calendarRound >= room.world.totalRounds}
+                onClick={() => setCalendarRound((r) => Math.min(room.world.totalRounds, r + 1))}
+                className="min-h-[36px] rounded-lg border border-slate-700 bg-slate-950 px-2.5 text-slate-200 hover:bg-slate-800 disabled:opacity-40 cursor-pointer"
+                aria-label="Próxima rodada"
+              >
+                <ChevronRight className="h-4 w-4" />
+              </button>
+
+              {!calendarOnlyMyClub && calendarRound !== room.world.currentRound && (
+                <button
+                  type="button"
+                  onClick={() => setCalendarRound(room.world.currentRound)}
+                  className="min-h-[36px] rounded-lg bg-emerald-500/20 border border-emerald-500/40 px-2.5 text-[11px] font-bold text-emerald-300 hover:bg-emerald-500/30 cursor-pointer"
+                >
+                  Rodada Atual (R{room.world.currentRound})
+                </button>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                aria-label="Filtrar calendário por competição"
+                value={calendarCompFilter}
+                onChange={(e) => setCalendarCompFilter(e.target.value)}
+                className="min-h-[36px] rounded-lg border border-slate-700 bg-slate-950 px-3 text-xs font-bold text-white"
+              >
+                <option value="ALL">Todas as competições</option>
+                {Object.values(room.world.competitions).map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+
+              {myClub && (
+                <button
+                  type="button"
+                  onClick={() => setCalendarOnlyMyClub((v) => !v)}
+                  className={`min-h-[36px] rounded-lg border px-3 text-xs font-bold transition cursor-pointer ${
+                    calendarOnlyMyClub
+                      ? 'border-emerald-400 bg-emerald-500 text-slate-950'
+                      : 'border-slate-700 bg-slate-950 text-slate-300 hover:bg-slate-800'
+                  }`}
+                >
+                  {calendarOnlyMyClub ? `Mostrando todos os jogos do ${myClub.shortName}` : `Só jogos do ${myClub.shortName}`}
+                </button>
+              )}
+            </div>
+          </div>
+
+          {(() => {
+            const rawFixtures = calendarOnlyMyClub && myClub
+              ? Object.values(room.world.fixtures)
+                  .filter(
+                    (f) =>
+                      !f.isNationalMatch &&
+                      (f.homeClubId === myClub.id || f.awayClubId === myClub.id),
+                  )
+                  .sort((a, b) => a.roundNumber - b.roundNumber)
+              : (room.world.roundFixtureIds[calendarRound] ?? [])
+                  .map((fid) => room.world.fixtures[fid])
+                  .filter((f): f is NonNullable<typeof f> => Boolean(f));
+
+            const visibleFixtures = rawFixtures.filter((f) =>
+              calendarCompFilter === 'ALL' ? true : f.competitionId === calendarCompFilter,
+            );
+
+            if (visibleFixtures.length === 0) {
+              return (
+                <p className="py-8 text-center text-xs text-slate-400">
+                  Nenhum jogo encontrado para este filtro/rodada (fases de mata-mata são sorteadas conforme a competição avança).
+                </p>
+              );
+            }
+
+            return (
+              <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 max-h-[560px] overflow-y-auto pr-1">
+                {visibleFixtures.map((f) => {
+                  const home = f.isNationalMatch
+                    ? room.world.nationalTeams?.[f.homeClubId]
+                    : room.world.clubs[f.homeClubId];
+                  const away = f.isNationalMatch
+                    ? room.world.nationalTeams?.[f.awayClubId]
+                    : room.world.clubs[f.awayClubId];
+                  const comp = room.world.competitions[f.competitionId];
+                  if (!home || !away) return null;
+                  const isMine =
+                    (!f.isNationalMatch && (f.homeClubId === myClub?.id || f.awayClubId === myClub?.id)) ||
+                    (f.isNationalMatch &&
+                      (f.homeClubId === viewer?.nationalTeamId || f.awayClubId === viewer?.nationalTeamId));
+                  const isFriend =
+                    !isMine &&
+                    !f.isNationalMatch &&
+                    (humanClubIds.has(f.homeClubId) || humanClubIds.has(f.awayClubId));
+
+                  return (
+                    <div
+                      key={f.id}
+                      className={`rounded-xl border px-3 py-2.5 text-xs space-y-1 ${
+                        isMine
+                          ? 'border-emerald-500/60 bg-emerald-950/30'
+                          : isFriend
+                            ? 'border-amber-500/40 bg-amber-950/20'
+                            : 'border-slate-800 bg-slate-950/60'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2 text-[10px] text-slate-400">
+                        <span className="truncate font-bold text-sky-300">
+                          {comp?.name ?? f.competitionId}
+                          {f.cupStage && f.cupStage !== 'GRUPOS'
+                            ? ` • ${CUP_STAGE_LABELS[f.cupStage]}`
+                            : f.groupName
+                              ? ` • Grupo ${f.groupName}`
+                              : ''}
+                        </span>
+                        <span className="font-mono shrink-0">R{f.roundNumber}</span>
+                      </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="truncate font-bold text-white flex-1">{home.name}</span>
+                        <span className="font-mono font-black text-sm tabular-nums shrink-0 px-2">
+                          {f.played ? (
+                            <span className="text-emerald-400">
+                              {f.homeGoals} x {f.awayGoals}
+                            </span>
+                          ) : (
+                            <span className="text-slate-500">vs</span>
+                          )}
+                        </span>
+                        <span className="truncate font-bold text-white flex-1 text-right">{away.name}</span>
+                      </div>
+                      {f.penaltyShootout && (
+                        <p className="text-[10px] text-center text-amber-300 font-bold">
+                          Pênaltis: {f.penaltyShootout.homeScore} x {f.penaltyShootout.awayScore}
+                        </p>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            );
+          })()}
+        </section>
+      ) : tab === 'CHAMPIONS' ? (
+        <div className="space-y-6">
+          {/* Current season live champions board */}
+          <section className="rounded-2xl border border-emerald-500/30 bg-slate-900/80 p-4 space-y-3">
+            <h2 className="text-sm font-black text-emerald-400 flex items-center gap-2">
+              <Crown className="h-4 w-4" />
+              Campeões da Temporada Atual ({room.world.seasonYear})
+            </h2>
+            <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4 text-xs">
+              {Object.values(room.world.competitions).map((c) => {
+                const champ = c.championClubId
+                  ? room.world.clubs[c.championClubId]?.name ??
+                    room.world.nationalTeams?.[c.championClubId]?.name
+                  : null;
+                return (
+                  <div
+                    key={c.id}
+                    className={`rounded-xl border p-3 ${
+                      champ
+                        ? 'border-amber-400/40 bg-amber-950/20'
+                        : 'border-slate-800 bg-slate-950/50'
+                    }`}
+                  >
+                    <span className="text-[10px] font-bold uppercase text-slate-400 block truncate">
+                      {c.name}
+                    </span>
+                    <p className={`mt-1 font-extrabold ${champ ? 'text-amber-300' : 'text-slate-500'}`}>
+                      {champ ? `🏆 ${champ}` : 'Em disputa...'}
+                    </p>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+
+          {/* Past seasons gallery */}
+          <section className="rounded-2xl border border-slate-800 bg-slate-900/80 p-4 space-y-3">
+            <h2 className="text-sm font-black text-white flex items-center gap-2">
+              <Trophy className="h-4 w-4 text-amber-400" />
+              Galeria de Campeões dos Anos Passados ({room.world.championsHistory.length})
+            </h2>
+            {room.world.championsHistory.length === 0 ? (
+              <p className="py-6 text-center text-xs text-slate-400">
+                Nenhuma temporada anterior encerrada ainda. Ao final de {room.world.seasonYear}, todos os campeões e prêmios individuais ficarão salvos aqui!
+              </p>
+            ) : (
+              <div className="space-y-3">
+                {room.world.championsHistory.map((rec) => (
+                  <div
+                    key={rec.seasonYear}
+                    className="rounded-xl border border-slate-800 bg-slate-950/70 p-4 space-y-3 text-xs"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2">
+                      <span className="text-sm font-black text-amber-300">
+                        🏆 Temporada {rec.seasonYear}
+                      </span>
+                      {rec.awards?.goldenBall && (
+                        <span className="rounded-full bg-yellow-400/15 border border-yellow-400/40 px-2.5 py-0.5 text-[11px] font-bold text-yellow-200">
+                          🏅 Bola de Ouro: {rec.awards.goldenBall.playerName} ({rec.awards.goldenBall.clubName})
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                      <div>
+                        <span className="text-slate-400">
+                          {isEurope ? `${primaryLeagueLabel}: ` : 'Série A: '}
+                        </span>
+                        <strong className="text-emerald-300">{rec.serieA}</strong>
+                      </div>
+                      {!isEurope && (
+                        <>
+                          <div><span className="text-slate-400">Série B: </span><strong className="text-white">{rec.serieB}</strong></div>
+                          <div><span className="text-slate-400">Série C: </span><strong className="text-white">{rec.serieC}</strong></div>
+                          <div><span className="text-slate-400">Série D: </span><strong className="text-white">{rec.serieD}</strong></div>
+                        </>
+                      )}
+                      <div><span className="text-slate-400">{cupLabel}: </span><strong className="text-amber-300">{rec.copaDoBrasil}</strong></div>
+                      {rec.championsLeague && (
+                        <div><span className="text-slate-400">Champions League: </span><strong className="text-sky-300">{rec.championsLeague}</strong></div>
+                      )}
+                      {rec.europaLeague && (
+                        <div><span className="text-slate-400">Europa League: </span><strong className="text-indigo-300">{rec.europaLeague}</strong></div>
+                      )}
+                      {rec.libertadores && (
+                        <div><span className="text-slate-400">Libertadores: </span><strong className="text-amber-300">{rec.libertadores}</strong></div>
+                      )}
+                      {rec.sulAmericana && (
+                        <div><span className="text-slate-400">Sul-Americana: </span><strong className="text-indigo-300">{rec.sulAmericana}</strong></div>
+                      )}
+                      {rec.copaAmerica && (
+                        <div><span className="text-slate-400">Copa América: </span><strong className="text-emerald-300">{rec.copaAmerica}</strong></div>
+                      )}
+                      {rec.awards?.topScorer && (
+                        <div><span className="text-slate-400">⚽ Artilheiro: </span><strong className="text-white">{rec.awards.topScorer.playerName} ({rec.awards.topScorer.goals}G)</strong></div>
+                      )}
+                      {rec.awards?.topAssister && (
+                        <div><span className="text-slate-400">🎯 Garçom: </span><strong className="text-white">{rec.awards.topAssister.playerName} ({rec.awards.topAssister.assists}A)</strong></div>
+                      )}
+                    </div>
+
+                    {rec.stateChampions && Object.keys(rec.stateChampions).length > 0 && (
+                      <div className="pt-2 border-t border-slate-800/70 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-slate-400">
+                        <span className="font-bold text-sky-300">Estaduais:</span>
+                        {Object.entries(rec.stateChampions).map(([stName, champName]) => (
+                          <span key={stName}>
+                            {stName}: <strong className="text-slate-200">{champName}</strong>
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+        </div>
+      ) : tab === 'AWARDS' ? (
         <div className="space-y-6">
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-900/70 px-4 py-2.5">
             <span className="text-xs font-extrabold text-slate-300">

@@ -156,6 +156,53 @@ export function playGoalSound(): void {
   noise.stop(now + 0.9);
 }
 
+export function playConcededGoalSound(): void {
+  const prefs = loadSfxPrefs();
+  if (!prefs.enabled || prefs.volume <= 0) return;
+  const ctx = getAudioContext();
+  if (!ctx) return;
+
+  const g = prefs.volume / 100;
+  const now = ctx.currentTime + 0.01;
+
+  // Classic sad descending trombone ("wah-wah-wah-waaaah": D4 -> C#4 -> C4 -> B3)
+  const steps = [
+    { freq: 293.66, start: 0, dur: 0.24 },
+    { freq: 277.18, start: 0.26, dur: 0.24 },
+    { freq: 261.63, start: 0.52, dur: 0.24 },
+    { freq: 246.94, start: 0.78, dur: 0.62, slideTo: 226.0 },
+  ];
+
+  for (const s of steps) {
+    const osc = ctx.createOscillator();
+    const filter = ctx.createBiquadFilter();
+    const gain = ctx.createGain();
+    const t = now + s.start;
+
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(s.freq, t);
+    if (s.slideTo) {
+      osc.frequency.exponentialRampToValueAtTime(s.slideTo, t + s.dur);
+    }
+
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(720, t);
+    filter.frequency.exponentialRampToValueAtTime(340, t + s.dur);
+
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.linearRampToValueAtTime(g * 0.22, t + 0.03);
+    gain.gain.setValueAtTime(g * 0.19, t + Math.max(0.04, s.dur - 0.08));
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + s.dur);
+
+    osc.connect(filter);
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+
+    osc.start(t);
+    osc.stop(t + s.dur + 0.03);
+  }
+}
+
 export function playCardSound(): void {
   const prefs = loadSfxPrefs();
   if (!prefs.enabled || prefs.volume <= 0) return;
