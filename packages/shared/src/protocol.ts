@@ -76,6 +76,7 @@ export type ClientMessage =
   | { type: 'transfer:cancel_offer'; offerId: string }
   | { type: 'transfer:respond_offer'; offerId: string; accept: boolean }
   | { type: 'transfer:toggle_list'; playerId: string; listed: boolean }
+  | { type: 'transfer:release_player'; playerId: string }
   | { type: 'transfer:return_loan'; playerId: string }
   | { type: 'career:respond_job_offer'; offerId: string; accept: boolean }
   | { type: 'career:resign_club' }

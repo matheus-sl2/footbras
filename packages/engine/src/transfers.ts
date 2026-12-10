@@ -855,6 +855,73 @@ export function processExpiredLoans(
   return unreadyManagerIds;
 }
 
+export function releasePlayerFromClub(
+  world: WorldState,
+  managers: Record<string, Manager>,
+  playerId: string,
+  clubId: string,
+): { ok: true; playerName: string } | { ok: false; reason: string } {
+  const player = world.players[playerId];
+  const club = world.clubs[clubId];
+  if (!player || !club || player.clubId !== club.id) {
+    return { ok: false, reason: 'Jogador não encontrado no seu elenco.' };
+  }
+  if (player.loan) {
+    return {
+      ok: false,
+      reason: 'Jogadores emprestados devem ser devolvidos ao clube de origem, não dispensados.',
+    };
+  }
+  if (getClubPlayers(club.id, world.players).length <= MIN_SQUAD_SIZE) {
+    return {
+      ok: false,
+      reason: `Você precisa manter pelo menos ${MIN_SQUAD_SIZE} jogadores no elenco.`,
+    };
+  }
+
+  const wasStarter = club.lineup.includes(player.id);
+  club.lineup = club.lineup.filter((id) => id !== player.id);
+  club.bench = club.bench.filter((id) => id !== player.id);
+  if (club.captainId === player.id) club.captainId = null;
+  if (club.penaltyTakerId === player.id) club.penaltyTakerId = null;
+
+  // Cancel any pending offers involving this player and refund reservedFunds
+  for (const offer of Object.values(world.offers)) {
+    if (offer.status !== 'PENDING') continue;
+    const involvesPlayer =
+      offer.playerId === player.id ||
+      (offer.swapPlayerIds?.includes(player.id) ?? false);
+    if (!involvesPlayer) continue;
+    const buyer = world.clubs[offer.fromClubId];
+    if (buyer && offer.awaitingClubId !== offer.fromClubId) {
+      buyer.reservedFunds = Math.max(0, buyer.reservedFunds - offer.amount);
+    }
+    offer.status = 'CANCELLED';
+    offer.resolvedRound = world.currentRound;
+    offer.resolutionNote = `${player.name} rescindiu contrato com ${club.name}.`;
+  }
+
+  player.clubId = null;
+  player.listedForSale = true;
+
+  if (wasStarter) {
+    const mgr = getHumanManagerByClubId(managers, club.id);
+    if (mgr) mgr.ready = false;
+  }
+
+  world.news.unshift({
+    id: `news-release-${player.id}-${world.seasonYear}-r${world.currentRound}`,
+    round: world.currentRound,
+    seasonYear: world.seasonYear,
+    category: 'TRANSFER',
+    title: `${club.name} libera ${player.name} sem custos`,
+    body: `${club.name} rescindiu o contrato de ${player.name} (${player.position}, OVR ${player.strength}), que agora está livre no mercado.`,
+    relatedClubIds: [club.id],
+  });
+
+  return { ok: true, playerName: player.name };
+}
+
 export function runAITransfers(
   world: WorldState,
   managers: Record<string, Manager>,
@@ -866,10 +933,80 @@ export function runAITransfers(
       .map((m) => m.clubId!),
   );
 
-  // Light AI activity: 1-2 signings per round among AI clubs / free agents
-  const freeAgents = Object.values(world.players).filter((p) => p.clubId === null);
   const aiClubs = Object.values(world.clubs).filter((c) => !humanClubIds.has(c.id));
-  if (freeAgents.length === 0 || aiClubs.length === 0) return;
+  if (aiClubs.length === 0) return;
+
+  // 1. AI clubs actively bid for players listed for sale by human clubs!
+  const humanListedPlayers = Object.values(world.players).filter(
+    (p) => p.clubId !== null && humanClubIds.has(p.clubId) && p.listedForSale && !p.loan,
+  );
+  const domesticAiClubs = aiClubs.filter((c) => !c.isForeign);
+  const aiBuyerPool = domesticAiClubs.length >= 6 ? domesticAiClubs : aiClubs;
+
+  for (const player of humanListedPlayers) {
+    const sellerClub = world.clubs[player.clubId!];
+    if (!sellerClub) continue;
+    if (getClubPlayers(sellerClub.id, world.players).length <= MIN_SQUAD_SIZE) continue;
+
+    // Skip if already has a pending offer from an AI club for this player
+    const alreadyHasAiBid = Object.values(world.offers).some(
+      (o) =>
+        o.playerId === player.id &&
+        o.status === 'PENDING' &&
+        !humanClubIds.has(o.fromClubId),
+    );
+    if (alreadyHasAiBid) continue;
+
+    // 45% chance per round for a listed player to attract an AI club bid
+    if (!rng.chance(0.45)) continue;
+
+    // Find an AI club that can afford the player and matches roughly the player's level
+    const desiredAmount = Math.max(
+      50_000,
+      Math.round((player.marketValue * (0.85 + rng.next() * 0.25)) / 10_000) * 10_000,
+    );
+
+    const eligibleBuyers = aiBuyerPool.filter((c) => {
+      if (c.id === sellerClub.id) return false;
+      if (getAvailableCash(c) < desiredAmount) return false;
+      if (getClubPlayers(c.id, world.players).length >= MAX_SQUAD_SIZE - 2) return false;
+      // Realistic fit: club reputation within reasonable range of player strength
+      return Math.abs(c.reputation - player.strength) <= 18;
+    });
+
+    const buyer =
+      eligibleBuyers.length > 0
+        ? rng.pick(eligibleBuyers)
+        : aiClubs.find(
+            (c) =>
+              c.id !== sellerClub.id &&
+              getAvailableCash(c) >= desiredAmount &&
+              getClubPlayers(c.id, world.players).length < MAX_SQUAD_SIZE - 2,
+          );
+
+    if (!buyer) continue;
+
+    buyer.reservedFunds += desiredAmount;
+    const offerId = `off-ai-${world.seasonYear}-r${world.currentRound}-${Object.keys(world.offers).length + 1}`;
+    world.offers[offerId] = {
+      id: offerId,
+      fromClubId: buyer.id,
+      toClubId: sellerClub.id,
+      playerId: player.id,
+      amount: desiredAmount,
+      offeredSalary: Math.max(4_000, Math.round(player.salary * 1.05)),
+      offerType: 'BUY',
+      targetType: 'HUMAN_CLUB',
+      awaitingClubId: sellerClub.id,
+      counterCount: 0,
+      status: 'PENDING',
+      createdRound: world.currentRound,
+    };
+  }
+
+  // 2. Light AI activity: 1-2 signings per round among AI clubs / free agents
+  const freeAgents = Object.values(world.players).filter((p) => p.clubId === null);
+  if (freeAgents.length === 0) return;
 
   for (let i = 0; i < 2; i++) {
     if (!rng.chance(0.45)) continue;

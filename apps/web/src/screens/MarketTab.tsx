@@ -1,4 +1,4 @@
-import { ArrowLeftRight, Check, Handshake, RotateCcw, Search, Tag, X } from 'lucide-react';
+import { ArrowLeftRight, Check, Handshake, RotateCcw, Search, Tag, UserMinus, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type {
   ClientMessage,
@@ -54,6 +54,7 @@ export function MarketTab({ room, onSend }: MarketTabProps) {
   const [swapPlayerIds, setSwapPlayerIds] = useState<string[]>([]);
   const [counterOfferId, setCounterOfferId] = useState<string | null>(null);
   const [counterAmount, setCounterAmount] = useState<number>(0);
+  const [confirmReleaseId, setConfirmReleaseId] = useState<string | null>(null);
   const dialogRef = useRef<HTMLDialogElement | null>(null);
 
   const viewer = room.managers[room.viewerManagerId];
@@ -314,6 +315,9 @@ export function MarketTab({ room, onSend }: MarketTabProps) {
                 const seller = offer.toClubId ? room.world.clubs[offer.toClubId] : null;
                 if (!p || !buyer) return null;
                 const isCounterToMeAsBuyer = offer.fromClubId === myClub.id;
+                const isBuyerHuman = Object.values(room.managers).some(
+                  (m) => !m.aiTakeover && m.clubId === offer.fromClubId,
+                );
                 const swapNames = (offer.swapPlayerIds ?? [])
                   .map((id) => room.world.players[id]?.name)
                   .filter(Boolean);
@@ -338,6 +342,11 @@ export function MarketTab({ room, onSend }: MarketTabProps) {
                           {(offer.counterCount ?? 0) > 0 && (
                             <span className="mr-1.5 rounded bg-sky-500/25 px-1.5 py-0.5 text-[10px] font-black text-sky-200">
                               CONTRA-PROPOSTA #{offer.counterCount}
+                            </span>
+                          )}
+                          {!isBuyerHuman && !isCounterToMeAsBuyer && (
+                            <span className="mr-1.5 rounded bg-slate-700 px-1.5 py-0.5 text-[10px] font-black text-slate-200">
+                              CLUBE IA
                             </span>
                           )}
                           {isCounterToMeAsBuyer ? (
@@ -377,7 +386,7 @@ export function MarketTab({ room, onSend }: MarketTabProps) {
                         >
                           <Check className="h-3.5 w-3.5" /> Aceitar
                         </button>
-                        {(offer.counterCount ?? 0) < 6 && (
+                        {(offer.counterCount ?? 0) < 6 && (isBuyerHuman || isCounterToMeAsBuyer) && (
                           <button
                             type="button"
                             onClick={() => {
@@ -860,35 +869,101 @@ export function MarketTab({ room, onSend }: MarketTabProps) {
         </section>
       )}
 
-      {/* List own players for sale */}
+      {/* List own players for sale or release */}
       <section className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4 space-y-3">
-        <h3 className="flex items-center gap-2 text-sm font-extrabold text-white">
-          <Tag className="h-4 w-4 text-amber-400" />
-          Colocar Jogadores do Seu Elenco à Venda
-        </h3>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="flex items-center gap-2 text-sm font-extrabold text-white">
+            <Tag className="h-4 w-4 text-amber-400" />
+            Gerenciar Seu Elenco (Colocar à Venda ou Liberar)
+          </h3>
+          <span className="text-[11px] text-slate-400">
+            Jogadores &quot;À venda&quot; recebem propostas de clubes da IA e amigos • Mínimo de 15 atletas no elenco ({mySquad.length} atuais)
+          </span>
+        </div>
+        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
           {mySquad
             .filter((p) => !p.loan)
-            .map((p) => (
-              <button
-                key={p.id}
-                type="button"
-                onClick={() =>
-                  onSend({
-                    type: 'transfer:toggle_list',
-                    playerId: p.id,
-                    listed: !p.listedForSale,
-                  })
-                }
-                className={`rounded-xl border px-3 py-1.5 text-xs font-bold transition cursor-pointer ${
-                  p.listedForSale
-                    ? 'border-amber-400 bg-amber-500/20 text-amber-200'
-                    : 'border-slate-700 bg-slate-950 text-slate-300 hover:border-slate-500'
-                }`}
-              >
-                {p.position} • {p.name} ({p.strength}) {p.listedForSale ? '• À venda' : ''}
-              </button>
-            ))}
+            .map((p) => {
+              const isConfirmingRelease = confirmReleaseId === p.id;
+              return (
+                <div
+                  key={p.id}
+                  className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs ${
+                    p.listedForSale
+                      ? 'border-amber-400/60 bg-amber-500/10'
+                      : 'border-slate-800 bg-slate-950/70'
+                  }`}
+                >
+                  <div className="min-w-0">
+                    <p className="font-bold text-white truncate">
+                      <span className="text-slate-400 mr-1">{p.position}</span>
+                      {p.name}{' '}
+                      <span className="text-emerald-400 font-black">({p.strength})</span>
+                    </p>
+                    <p className="text-[10px] text-slate-400 tabular-nums">
+                      Salário {formatCurrency(p.salary)} • Valor {formatCurrency(p.marketValue)}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1 shrink-0">
+                    {isConfirmingRelease ? (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onSend({ type: 'transfer:release_player', playerId: p.id });
+                            setConfirmReleaseId(null);
+                          }}
+                          className="rounded-lg bg-rose-600 px-2 py-1 text-[10px] font-black text-white hover:bg-rose-500 cursor-pointer"
+                        >
+                          Confirmar?
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmReleaseId(null)}
+                          className="rounded-lg bg-slate-800 px-2 py-1 text-[10px] font-bold text-slate-300 hover:bg-slate-700 cursor-pointer"
+                        >
+                          Não
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onSend({
+                              type: 'transfer:toggle_list',
+                              playerId: p.id,
+                              listed: !p.listedForSale,
+                            })
+                          }
+                          className={`rounded-lg border px-2 py-1 text-[10px] font-black transition cursor-pointer ${
+                            p.listedForSale
+                              ? 'border-amber-400 bg-amber-400 text-slate-950'
+                              : 'border-slate-700 bg-slate-800 text-slate-300 hover:border-amber-400/60'
+                          }`}
+                        >
+                          {p.listedForSale ? 'À venda' : 'Vender'}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={mySquad.length <= 15}
+                          onClick={() => setConfirmReleaseId(p.id)}
+                          title={
+                            mySquad.length <= 15
+                              ? 'Elenco mínimo de 15 jogadores atingido'
+                              : `Liberar ${p.name} sem custos`
+                          }
+                          className="inline-flex items-center gap-0.5 rounded-lg border border-rose-500/40 bg-rose-500/10 px-2 py-1 text-[10px] font-bold text-rose-200 hover:bg-rose-500/25 disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer"
+                        >
+                          <UserMinus className="h-3 w-3" />
+                          Liberar
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
         </div>
       </section>
 

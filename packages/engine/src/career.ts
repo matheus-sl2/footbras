@@ -25,6 +25,72 @@ function getAvailableAIClubs(
   );
 }
 
+/**
+ * Filters AI clubs to realistic career progression steps:
+ * - Brazil mode: at most 1 division above current club (D -> D/C, C -> C/B, B -> B/A, A -> A).
+ *   When unemployed/sacked, also allows 1 division below and uses prestige bands.
+ * - Europe mode: clubs within +-10 reputation of current club/prestige.
+ */
+function pickRealisticCareerCandidates(
+  world: WorldState,
+  managers: Record<string, Manager>,
+  manager: Manager,
+  currentClub: Club | undefined,
+  mode: 'PROMOTION' | 'LATERAL_OR_RECOVERY',
+  excludeClubId?: string,
+): Club[] {
+  const available = getAvailableAIClubs(world, managers).filter(
+    (c) => c.id !== excludeClubId && c.id !== manager.clubId,
+  );
+  if (available.length === 0) return [];
+
+  if (world.worldMode === 'EUROPE') {
+    const anchorRep = currentClub
+      ? currentClub.reputation + (mode === 'PROMOTION' ? 4 : -2)
+      : Math.min(88, Math.max(66, 52 + manager.prestige * 0.45));
+    const filtered = available.filter(
+      (c) => Math.abs(c.reputation - anchorRep) <= 10,
+    );
+    const pool = filtered.length >= 3 ? filtered : available;
+    return pool.sort(
+      (a, b) => Math.abs(a.reputation - anchorRep) - Math.abs(b.reputation - anchorRep),
+    );
+  }
+
+  // Brazil 4-division realistic ladder
+  let allowedDivs: Set<string>;
+  if (currentClub && currentClub.division !== 'EXT') {
+    if (mode === 'PROMOTION') {
+      if (currentClub.division === 'D') allowedDivs = new Set(['C', 'D']);
+      else if (currentClub.division === 'C') allowedDivs = new Set(['B', 'C']);
+      else if (currentClub.division === 'B') allowedDivs = new Set(['A', 'B']);
+      else allowedDivs = new Set(['A']);
+    } else {
+      // Sacked or resigned
+      if (currentClub.division === 'D') allowedDivs = new Set(['D', 'C']);
+      else if (currentClub.division === 'C') allowedDivs = new Set(['D', 'C', 'B']);
+      else if (currentClub.division === 'B') allowedDivs = new Set(['C', 'B']);
+      else allowedDivs = new Set(['B', 'A']);
+    }
+  } else {
+    // Unemployed: strictly gated by manager prestige
+    if (manager.prestige < 58) allowedDivs = new Set(['D', 'C']);
+    else if (manager.prestige < 72) allowedDivs = new Set(['C', 'B']);
+    else allowedDivs = new Set(['B', 'A']);
+  }
+
+  const divFiltered = available.filter((c) => allowedDivs.has(c.division));
+  const pool = divFiltered.length > 0 ? divFiltered : available;
+
+  const targetRep = currentClub
+    ? currentClub.reputation + (mode === 'PROMOTION' ? 5 : -2)
+    : Math.min(85, Math.max(42, 36 + manager.prestige * 0.52));
+
+  return pool.sort(
+    (a, b) => Math.abs(a.reputation - targetRep) - Math.abs(b.reputation - targetRep),
+  );
+}
+
 function getAvailableNationalTeams(
   world: WorldState,
   managers: Record<string, Manager>,
@@ -105,16 +171,17 @@ export function evaluateRoundCareerEvents(
       relatedClubIds: [club.id],
     });
 
-    // Generate 3 immediate club offers so manager can keep playing
-    const available = getAvailableAIClubs(world, managers)
-      .filter((c) => c.id !== club.id)
-      .sort(
-        (a, b) =>
-          Math.abs(a.reputation - (40 + manager.prestige * 0.5)) -
-          Math.abs(b.reputation - (40 + manager.prestige * 0.5)),
-      );
+    // Generate 3 immediate realistic club offers so manager can keep playing
+    const realistic = pickRealisticCareerCandidates(
+      world,
+      managers,
+      manager,
+      club,
+      'LATERAL_OR_RECOVERY',
+      club.id,
+    );
 
-    const picks = rng.shuffle(available.slice(0, 12)).slice(0, 3);
+    const picks = rng.shuffle(realistic.slice(0, 12)).slice(0, 3);
     for (const target of picks) {
       addJobOffer(world, {
         managerId: manager.id,
@@ -144,12 +211,15 @@ export function evaluateRoundCareerEvents(
         !manager.clubId;
 
       if (doingWell && availableClubs.length > 0) {
-        const minRep = currentClub ? currentClub.reputation - 2 : 45;
-        const candidates = availableClubs
-          .filter((c) => c.id !== manager.clubId && c.reputation >= minRep)
-          .sort((a, b) => b.reputation - a.reputation);
-        const pool = candidates.length > 0 ? candidates.slice(0, 10) : availableClubs.slice(0, 8);
-        const picked = rng.pick(pool);
+        const realistic = pickRealisticCareerCandidates(
+          world,
+          managers,
+          manager,
+          currentClub,
+          'PROMOTION',
+        );
+        const pool = realistic.slice(0, 8);
+        const picked = pool.length > 0 ? rng.pick(pool) : rng.pick(availableClubs);
 
         const alreadyHas = Object.values(world.jobOffers).some(
           (o) =>
@@ -454,12 +524,16 @@ export function resignClub(
     }
   }
 
-  const targetRep = Math.min(92, Math.max(45, 42 + manager.prestige * 0.55));
-  const available = getAvailableAIClubs(world, managers)
-    .filter((c) => c.id !== oldClubId)
-    .sort((a, b) => Math.abs(a.reputation - targetRep) - Math.abs(b.reputation - targetRep));
+  const realistic = pickRealisticCareerCandidates(
+    world,
+    managers,
+    manager,
+    oldClub,
+    'LATERAL_OR_RECOVERY',
+    oldClubId,
+  );
 
-  const picks = rng.shuffle(available.slice(0, 14)).slice(0, 4);
+  const picks = rng.shuffle(realistic.slice(0, 14)).slice(0, 4);
   for (const target of picks) {
     addJobOffer(world, {
       managerId: manager.id,

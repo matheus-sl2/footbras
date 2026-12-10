@@ -31,6 +31,7 @@ import {
   ensureWorldManagementInitialized,
   finalizeRound,
   promoteYouthProspect,
+  releasePlayerFromClub,
   releaseYouthProspect,
   resignClub,
   resignNationalTeam,
@@ -787,6 +788,33 @@ export class RoomManager {
         }
         player.listedForSale = msg.listed;
         this.patchAndScheduleSave(room, { playerIds: [player.id] });
+        break;
+      }
+
+      case 'transfer:release_player': {
+        if (!manager.clubId || room.phase !== 'BETWEEN_ROUNDS') return;
+        const res = releasePlayerFromClub(
+          room.world,
+          room.managers,
+          msg.playerId,
+          manager.clubId,
+        );
+        if (!res.ok) {
+          return this.sendError(code, managerId, 'RELEASE_FAILED', res.reason);
+        }
+        this.sendToast(
+          code,
+          managerId,
+          'info',
+          `${res.playerName} foi liberado do clube e agora está livre no mercado.`,
+        );
+        this.patchAndScheduleSave(room, {
+          clubIds: [manager.clubId],
+          playerIds: [msg.playerId],
+          offers: true,
+          managers: true,
+          news: true,
+        });
         break;
       }
 
