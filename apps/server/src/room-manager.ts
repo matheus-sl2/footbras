@@ -1836,10 +1836,19 @@ export class RoomManager {
 
     const allFinished = Object.values(room.live.matches).every((m) => m.finished);
     if (allFinished) {
-      finalizeRound(room.world, room.managers, room.live.matches, rng);
+      const completedRoundNum = room.world.currentRound;
+      const completedMatches = room.live.matches;
+      const prevFixtureCount = Object.keys(room.world.fixtures).length;
+      const prevFixtureKeys = new Set(Object.keys(room.world.fixtures));
+      finalizeRound(room.world, room.managers, completedMatches, rng);
       room.phase = 'POST_MATCH';
       this.stopLiveTimer(room.code);
-      await this.persistAndBroadcast(room);
+      await this.broadcastRoundCompletedAndSave(
+        room,
+        completedRoundNum,
+        completedMatches,
+        prevFixtureCount !== Object.keys(room.world.fixtures).length ? prevFixtureKeys : null,
+      );
       return;
     }
 
@@ -2018,7 +2027,7 @@ export class RoomManager {
       }
     }
     if (opts.news) basePatch.news = room.world.news;
-    if (opts.live) basePatch.live = room.live;
+    if (opts.live) basePatch.live = this.buildCompactLiveForBroadcast(room);
 
     const needsPerViewerFilter = Boolean(opts.offers || opts.jobOffers);
     if (!needsPerViewerFilter) {
@@ -2085,8 +2094,206 @@ export class RoomManager {
         news: room.world.news,
         championsHistory: room.world.championsHistory,
       },
-      live: room.live,
+      live: this.buildCompactLiveForBroadcast(room),
     };
+  }
+
+  private buildCompactLiveForBroadcast(
+    room: RoomState,
+  ): import('@footbras/shared').LiveSessionState | null {
+    if (!room.live) return null;
+    const controlledClubIds = new Set<string>();
+    const controlledNtIds = new Set<string>();
+    const humanDivisions = new Set<string>();
+
+    for (const m of Object.values(room.managers)) {
+      if (m.clubId) {
+        controlledClubIds.add(m.clubId);
+        const c = room.world.clubs[m.clubId];
+        if (c && c.division !== 'EXT') humanDivisions.add(`serie-${c.division.toLowerCase()}`);
+      }
+      if (m.nationalTeamId) {
+        controlledNtIds.add(m.nationalTeamId);
+      }
+    }
+
+    const compactMatches: Record<string, import('@footbras/shared').MatchLiveState> = {};
+    const allMatches = Object.values(room.live.matches);
+    const hasHumanMatch = allMatches.some((match) =>
+      match.isNationalMatch
+        ? controlledNtIds.has(match.home.clubId) || controlledNtIds.has(match.away.clubId)
+        : controlledClubIds.has(match.home.clubId) || controlledClubIds.has(match.away.clubId),
+    );
+
+    for (const match of allMatches) {
+      const isHumanMatch = match.isNationalMatch
+        ? controlledNtIds.has(match.home.clubId) || controlledNtIds.has(match.away.clubId)
+        : controlledClubIds.has(match.home.clubId) || controlledClubIds.has(match.away.clubId);
+
+      // Keep full payload for human matches (or first match if no human is playing)
+      if (isHumanMatch || (!hasHumanMatch && Object.keys(compactMatches).length === 0)) {
+        compactMatches[match.fixtureId] = match;
+        continue;
+      }
+
+      // For AI-only matches in a human's league division, send lightweight score-only summary for live standings
+      if (humanDivisions.has(match.competitionId)) {
+        compactMatches[match.fixtureId] = {
+          ...match,
+          events: [],
+          home: {
+            ...match.home,
+            onPitch: [],
+            bench: [],
+            usedBench: [],
+            sentOff: [],
+            injuredOut: [],
+            yellowCarded: [],
+          },
+          away: {
+            ...match.away,
+            onPitch: [],
+            bench: [],
+            usedBench: [],
+            sentOff: [],
+            injuredOut: [],
+            yellowCarded: [],
+          },
+        };
+      }
+    }
+
+    return {
+      ...room.live,
+      matches: compactMatches,
+    };
+  }
+
+  private async broadcastRoundCompletedAndSave(
+    room: RoomState,
+    completedRoundNum: number,
+    completedMatches: Record<string, import('@footbras/shared').MatchLiveState>,
+    prevFixtureKeys: Set<string> | null,
+  ): Promise<void> {
+    const existing = this.saveTimers.get(room.code);
+    if (existing) {
+      clearTimeout(existing);
+      this.saveTimers.delete(room.code);
+    }
+    room.updatedAt = Date.now();
+
+    const roomSockets = this.sockets.get(room.code);
+    if (roomSockets && roomSockets.size > 0) {
+      const changedClubIds = new Set<string>();
+      const changedPlayerIds = new Set<string>();
+      const changedFixtures: Record<string, import('@footbras/shared').Fixture> = {};
+      const changedRoundFixtureIds: Record<number, string[]> = {};
+
+      // Always include human clubs & all their players (for energy, morale, suspensions, loans, youth)
+      for (const m of Object.values(room.managers)) {
+        if (m.clubId) changedClubIds.add(m.clubId);
+      }
+
+      // Include clubs, players and fixtures from completed matches
+      for (const match of Object.values(completedMatches)) {
+        const fix = room.world.fixtures[match.fixtureId];
+        if (fix) changedFixtures[fix.id] = fix;
+        if (!match.isNationalMatch) {
+          changedClubIds.add(match.home.clubId);
+          changedClubIds.add(match.away.clubId);
+        }
+        for (const team of [match.home, match.away]) {
+          for (const pid of [
+            ...team.onPitch,
+            ...team.bench,
+            ...team.usedBench,
+            ...team.sentOff,
+            ...team.injuredOut,
+          ]) {
+            if (pid) changedPlayerIds.add(pid);
+          }
+        }
+      }
+
+      // Include any newly seeded knockout fixtures (Copa / Continental / State)
+      if (prevFixtureKeys) {
+        for (const [fid, fix] of Object.entries(room.world.fixtures)) {
+          if (!prevFixtureKeys.has(fid)) {
+            changedFixtures[fid] = fix;
+            changedRoundFixtureIds[fix.roundNumber] =
+              room.world.roundFixtureIds[fix.roundNumber] ?? [];
+          }
+        }
+      }
+      if (room.world.roundFixtureIds[completedRoundNum]) {
+        changedRoundFixtureIds[completedRoundNum] =
+          room.world.roundFixtureIds[completedRoundNum]!;
+      }
+
+      // Include clubs & players involved in offers resolved/created this round
+      for (const offer of Object.values(room.world.offers)) {
+        if (
+          offer.createdRound === completedRoundNum ||
+          offer.resolvedRound === completedRoundNum
+        ) {
+          changedClubIds.add(offer.fromClubId);
+          if (offer.toClubId) changedClubIds.add(offer.toClubId);
+          changedPlayerIds.add(offer.playerId);
+          for (const sid of offer.swapPlayerIds ?? []) changedPlayerIds.add(sid);
+        }
+      }
+
+      // Include all players belonging to human clubs (energy recovery / training / youth / loans)
+      const humanClubSet = new Set(
+        Object.values(room.managers)
+          .map((m) => m.clubId)
+          .filter((id): id is string => Boolean(id)),
+      );
+      for (const p of Object.values(room.world.players)) {
+        if (p.clubId && humanClubSet.has(p.clubId)) {
+          changedPlayerIds.add(p.id);
+        }
+      }
+
+      const clubsPatch: Record<string, import('@footbras/shared').Club> = {};
+      for (const cid of changedClubIds) {
+        const c = room.world.clubs[cid];
+        if (c) clubsPatch[cid] = c;
+      }
+      const playersPatch: Record<string, import('@footbras/shared').Player> = {};
+      for (const pid of changedPlayerIds) {
+        const p = room.world.players[pid];
+        if (p) playersPatch[pid] = p;
+      }
+
+      const basePatch: ClientStatePatch = {
+        phase: room.phase,
+        currentRound: room.world.currentRound,
+        seasonEnded: room.world.seasonEnded,
+        managers: this.buildPublicManagers(room),
+        clubs: clubsPatch,
+        players: playersPatch,
+        competitions: room.world.competitions,
+        fixtures: changedFixtures,
+        roundFixtureIds: changedRoundFixtureIds,
+        news: room.world.news,
+        live: this.buildCompactLiveForBroadcast(room),
+      };
+
+      for (const [mgrId, ws] of roomSockets.entries()) {
+        if (ws.readyState !== 1) continue;
+        this.sendToSocket(ws, {
+          type: 'state:patch',
+          patch: {
+            ...basePatch,
+            offers: this.buildVisibleOffers(room, mgrId),
+            jobOffers: this.buildVisibleJobOffers(room, mgrId),
+          },
+        });
+      }
+    }
+
+    await this.repo.save(room);
   }
 
   private collectLivePlayerEnergies(room: RoomState): Record<string, number> {
@@ -2123,10 +2330,12 @@ export class RoomManager {
     if (!room.live) return;
     room.live.playerEnergies = this.collectLivePlayerEnergies(room);
     const roomSockets = this.sockets.get(room.code);
-    if (!roomSockets) return;
+    if (!roomSockets || roomSockets.size === 0) return;
+    const compactLive = this.buildCompactLiveForBroadcast(room);
+    if (!compactLive) return;
     const payload = JSON.stringify({
       type: 'live:tick',
-      live: room.live,
+      live: compactLive,
     } satisfies ServerMessage);
     for (const ws of roomSockets.values()) {
       if (ws.readyState === 1) {

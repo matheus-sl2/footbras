@@ -60,14 +60,21 @@ function applyStatePatch(
   patch: ClientStatePatch,
 ): ClientRoomState {
   const nextWorld =
+    patch.currentRound !== undefined ||
+    patch.seasonEnded !== undefined ||
     patch.clubs ||
     patch.nationalTeams ||
     patch.players ||
+    patch.competitions ||
+    patch.fixtures ||
+    patch.roundFixtureIds ||
     patch.offers ||
     patch.jobOffers ||
     patch.news
       ? {
           ...prev.world,
+          ...(patch.currentRound !== undefined ? { currentRound: patch.currentRound } : {}),
+          ...(patch.seasonEnded !== undefined ? { seasonEnded: patch.seasonEnded } : {}),
           ...(patch.clubs ? { clubs: { ...prev.world.clubs, ...patch.clubs } } : {}),
           ...(patch.nationalTeams
             ? {
@@ -79,6 +86,20 @@ function applyStatePatch(
             : {}),
           ...(patch.players
             ? { players: { ...prev.world.players, ...patch.players } }
+            : {}),
+          ...(patch.competitions
+            ? { competitions: { ...prev.world.competitions, ...patch.competitions } }
+            : {}),
+          ...(patch.fixtures
+            ? { fixtures: { ...prev.world.fixtures, ...patch.fixtures } }
+            : {}),
+          ...(patch.roundFixtureIds
+            ? {
+                roundFixtureIds: {
+                  ...prev.world.roundFixtureIds,
+                  ...patch.roundFixtureIds,
+                },
+              }
             : {}),
           ...(patch.offers ? { offers: patch.offers } : {}),
           ...(patch.jobOffers ? { jobOffers: patch.jobOffers } : {}),

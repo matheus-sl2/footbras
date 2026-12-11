@@ -27,11 +27,25 @@ class TestWsClient {
           ...(p.live !== undefined ? { live: p.live } : {}),
           world: {
             ...prev.world,
+            ...(p.currentRound !== undefined ? { currentRound: p.currentRound } : {}),
+            ...(p.seasonEnded !== undefined ? { seasonEnded: p.seasonEnded } : {}),
             ...(p.clubs ? { clubs: { ...prev.world.clubs, ...p.clubs } } : {}),
             ...(p.nationalTeams
               ? { nationalTeams: { ...prev.world.nationalTeams, ...p.nationalTeams } }
               : {}),
             ...(p.players ? { players: { ...prev.world.players, ...p.players } } : {}),
+            ...(p.competitions
+              ? { competitions: { ...prev.world.competitions, ...p.competitions } }
+              : {}),
+            ...(p.fixtures ? { fixtures: { ...prev.world.fixtures, ...p.fixtures } } : {}),
+            ...(p.roundFixtureIds
+              ? {
+                  roundFixtureIds: {
+                    ...prev.world.roundFixtureIds,
+                    ...p.roundFixtureIds,
+                  },
+                }
+              : {}),
             ...(p.offers ? { offers: p.offers } : {}),
             ...(p.jobOffers ? { jobOffers: p.jobOffers } : {}),
             ...(p.news ? { news: p.news } : {}),

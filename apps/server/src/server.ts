@@ -198,6 +198,14 @@ export async function createFootbrasServer(options: CreateServerOptions = {}) {
     await app.register(fastifyStatic, {
       root: webDist,
       prefix: '/',
+      setHeaders: (res, filePath) => {
+        if (filePath.includes('assets')) {
+          // Hashed Vite assets can be cached aggressively to save bandwidth
+          res.header('Cache-Control', 'public, max-age=2592000, immutable');
+        } else {
+          res.header('Cache-Control', 'no-cache');
+        }
+      },
     });
     app.setNotFoundHandler((req, reply) => {
       if (req.url.startsWith('/api') || req.url.startsWith('/ws')) {

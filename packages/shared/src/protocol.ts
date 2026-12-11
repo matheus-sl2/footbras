@@ -2,6 +2,8 @@ import type {
   ClientRoomState,
   Club,
   ClubTactics,
+  Competition,
+  Fixture,
   JobOffer,
   LiveSessionState,
   MatchSpeed,
@@ -17,10 +19,15 @@ import type {
 
 export interface ClientStatePatch {
   phase?: RoomPhase;
+  currentRound?: number;
+  seasonEnded?: boolean;
   managers?: Record<string, PublicManager>;
   clubs?: Record<string, Club>;
   nationalTeams?: Record<string, NationalTeam>;
   players?: Record<string, Player>;
+  competitions?: Record<string, Competition>;
+  fixtures?: Record<string, Fixture>;
+  roundFixtureIds?: Record<number, string[]>;
   offers?: Record<string, TransferOffer>;
   jobOffers?: Record<string, JobOffer>;
   news?: NewsItem[];
