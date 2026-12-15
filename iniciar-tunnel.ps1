@@ -64,7 +64,7 @@ try {
 
   $psi = New-Object System.Diagnostics.ProcessStartInfo
   $psi.FileName = $sshCmd.Source
-  $psi.Arguments = "-o StrictHostKeyChecking=no -o UserKnownHostsFile=NUL -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -T -R 80:127.0.0.1:$port nokey@localhost.run"
+  $psi.Arguments = "-o StrictHostKeyChecking=no -o UserKnownHostsFile=NUL -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -T -R 80:127.0.0.1:$port nokey@localhost.run -- --output json"
   $psi.UseShellExecute = $false
   $psi.RedirectStandardOutput = $true
   $psi.RedirectStandardError = $false
@@ -73,27 +73,33 @@ try {
   $tunnelProc.StartInfo = $psi
   [void]$tunnelProc.Start()
 
-  $announced = $false
+  $currentUrl = $null
   while (-not $tunnelProc.HasExited) {
     $line = $tunnelProc.StandardOutput.ReadLine()
     if ($null -eq $line) { break }
 
-    if (-not $announced -and $line -match '(https://[a-z0-9-]+\.lhr\.life)') {
-      $url = $Matches[1]
+    $newUrl = $null
+    if ($line -match '"address"\s*:\s*"([a-z0-9.-]+\.lhr\.life)"') {
+      $newUrl = "https://$($Matches[1])"
+    } elseif ($line -match '(https://[a-z0-9.-]+\.lhr\.life)') {
+      $newUrl = $Matches[1]
+    }
+
+    if ($newUrl -and $newUrl -ne $currentUrl) {
+      $currentUrl = $newUrl
       $verified = $false
       for ($attempt = 0; $attempt -lt 8; $attempt++) {
         Start-Sleep -Milliseconds 700
         try {
-          $h = Invoke-RestMethod -Uri "$url/health" -TimeoutSec 4
+          $h = Invoke-RestMethod -Uri "$currentUrl/health" -TimeoutSec 4
           if ($h.ok) { $verified = $true; break }
         } catch { }
       }
 
-      $announced = $true
-      try { Set-Clipboard -Value $url } catch { }
+      try { Set-Clipboard -Value $currentUrl } catch { }
       Write-Host ''
       Write-Host '============================================================' -ForegroundColor Green
-      Write-Host "  LINK PARA SEUS AMIGOS:  $url" -ForegroundColor Yellow
+      Write-Host "  LINK PARA SEUS AMIGOS:  $currentUrl" -ForegroundColor Yellow
       Write-Host "  LINK NO SEU PC:         http://localhost:$port" -ForegroundColor White
       if ($verified) {
         Write-Host '  STATUS: ONLINE E VERIFICADO (/health OK)! Copiado p/ Ctrl+V!' -ForegroundColor Green
