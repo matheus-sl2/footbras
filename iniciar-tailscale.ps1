@@ -35,49 +35,40 @@ if (Test-Path "$PSScriptRoot\.env") {
 
 Write-Host ''
 Write-Host '============================================================' -ForegroundColor Green
-Write-Host '  FOOTBRAS ONLINE - Servidor via Tailscale (Rede Privada)' -ForegroundColor Green
+Write-Host '  FOOTBRAS ONLINE - Servidor + Tailscale Funnel (HTTPS Fixo)' -ForegroundColor Green
 Write-Host '============================================================' -ForegroundColor Green
 
-$tsIp = (& $tsPath ip -4 2>$null | Select-Object -First 1)
-if (-not $tsIp -or $tsIp -notmatch '^100\.') {
-  Write-Host ''
-  Write-Host '[ATENCAO] Voce ainda precisa fazer login no Tailscale!' -ForegroundColor Yellow
-  Write-Host '1. Clique no icone do Tailscale na bandeja do Windows (perto do relogio)' -ForegroundColor White
-  Write-Host '   ou abra o aplicativo "Tailscale" no Menu Iniciar.' -ForegroundColor White
-  Write-Host '2. Faca login com Google/GitHub/Microsoft.' -ForegroundColor White
-  Write-Host '3. Assim que conectar, este script continuara automaticamente...' -ForegroundColor Cyan
-  Write-Host ''
-
-  # Try launching the Tailscale tray app to prompt sign-in
-  $tsGui = "$env:ProgramFiles\Tailscale\tailscale-ipn.exe"
-  if (Test-Path $tsGui) {
-    Start-Process -FilePath $tsGui -ErrorAction SilentlyContinue
-  }
-
-  for ($i = 0; $i -lt 120; $i++) {
-    Start-Sleep -Seconds 2
-    $tsIp = (& $tsPath ip -4 2>$null | Select-Object -First 1)
-    if ($tsIp -and $tsIp -match '^100\.') { break }
+$funnelOut = (& $tsPath funnel --bg $port 2>&1 | Out-String)
+$publicUrl = $null
+if ($funnelOut -match '(https://[a-z0-9.-]+\.ts\.net)') {
+  $publicUrl = $Matches[1]
+} else {
+  $statusJson = (& $tsPath status --json 2>$null | Out-String)
+  if ($statusJson -match '"DNSName"\s*:\s*"([a-z0-9.-]+\.ts\.net)\."') {
+    $publicUrl = "https://$($Matches[1])"
   }
 }
 
-if (-not $tsIp -or $tsIp -notmatch '^100\.') {
-  Write-Host '[ERRO] Tailscale nao conectado. Faca login no Tailscale e execute novamente.' -ForegroundColor Red
-  exit 1
+if ($publicUrl) {
+  try { Set-Clipboard -Value $publicUrl } catch { }
 }
-
-$url = "http://${tsIp}:${port}"
-try { Set-Clipboard -Value $url } catch { }
 
 Write-Host ''
 Write-Host '============================================================' -ForegroundColor Green
-Write-Host "  LINK PARA SEUS AMIGOS (Tailscale):  $url" -ForegroundColor Yellow
-Write-Host "  LINK NO SEU PC:                     http://localhost:$port" -ForegroundColor White
-Write-Host '  (Link ja copiado para o Ctrl+V!)' -ForegroundColor Cyan
+if ($publicUrl) {
+  Write-Host "  LINK FIXO P/ SEUS AMIGOS:  $publicUrl" -ForegroundColor Yellow
+  Write-Host '  (Sem precisar instalar nada! Ja copiado para o Ctrl+V!)' -ForegroundColor Cyan
+}
+Write-Host "  LINK NO SEU PC:            http://localhost:$port" -ForegroundColor White
 Write-Host '============================================================' -ForegroundColor Green
 Write-Host 'Mantenha esta janela aberta enquanto estiverem jogando.' -ForegroundColor DarkGray
-Write-Host 'Pressione Ctrl+C para encerrar.' -ForegroundColor DarkGray
+Write-Host 'Ao fechar ou apertar Ctrl+C, o servidor e o Funnel serao desligados.' -ForegroundColor DarkGray
 Write-Host ''
 
-# Run server in foreground so Ctrl+C / closing window shuts it down cleanly
-& node "$PSScriptRoot\apps\server\dist\index.js"
+try {
+  & node "$PSScriptRoot\apps\server\dist\index.js"
+} finally {
+  Write-Host 'Desligando Tailscale Funnel...' -ForegroundColor DarkGray
+  try { & $tsPath funnel --https=443 off 2>$null | Out-Null } catch { }
+  Write-Host 'Footbras encerrado com seguranca.' -ForegroundColor DarkGray
+}
