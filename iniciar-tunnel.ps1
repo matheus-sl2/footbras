@@ -1,27 +1,6 @@
 $ErrorActionPreference = 'Stop'
 Set-Location -Path $PSScriptRoot
 
-function Find-Cloudflared {
-  $cmd = Get-Command cloudflared -ErrorAction SilentlyContinue
-  if ($cmd) { return $cmd.Source }
-  $candidates = @(
-    "$env:ProgramFiles\cloudflared\cloudflared.exe",
-    "${env:ProgramFiles(x86)}\cloudflared\cloudflared.exe",
-    "$env:LOCALAPPDATA\Microsoft\WinGet\Links\cloudflared.exe"
-  )
-  foreach ($p in $candidates) {
-    if (Test-Path $p) { return $p }
-  }
-  return $null
-}
-
-$cloudflaredPath = Find-Cloudflared
-if (-not $cloudflaredPath) {
-  Write-Host '[ERRO] cloudflared nao encontrado. Instale com:' -ForegroundColor Red
-  Write-Host '  winget install --id Cloudflare.cloudflared' -ForegroundColor Yellow
-  exit 1
-}
-
 if (-not (Test-Path "$PSScriptRoot\apps\server\dist\index.js") -or -not (Test-Path "$PSScriptRoot\apps\web\dist\index.html")) {
   Write-Host 'Compilando o Footbras...' -ForegroundColor Cyan
   & npm.cmd run build
@@ -36,10 +15,9 @@ if (Test-Path "$PSScriptRoot\.env") {
 
 Write-Host ''
 Write-Host '============================================================' -ForegroundColor Green
-Write-Host '  FOOTBRAS ONLINE - Servidor + Cloudflare Tunnel' -ForegroundColor Green
+Write-Host '  FOOTBRAS ONLINE - Servidor + Tunel HTTPS/WebSocket' -ForegroundColor Green
 Write-Host '============================================================' -ForegroundColor Green
 
-# Check if Footbras server is already running on $port
 $serverProc = $null
 $alreadyRunning = $false
 try {
@@ -55,7 +33,7 @@ if (-not $alreadyRunning) {
   $serverProc = Start-Process -FilePath 'node' -ArgumentList "$PSScriptRoot\apps\server\dist\index.js" -WorkingDirectory $PSScriptRoot -NoNewWindow -PassThru
 }
 
-$cfProc = $null
+$tunnelProc = $null
 try {
   if (-not $alreadyRunning) {
     $ready = $false
@@ -75,42 +53,39 @@ try {
   }
 
   Write-Host "Servidor pronto em http://localhost:$port !" -ForegroundColor Green
-  Write-Host 'Abrindo Cloudflare Tunnel (HTTP/2)... aguarde a confirmacao do link.' -ForegroundColor Yellow
+  Write-Host 'Abrindo tunel publico HTTPS/WebSocket (localhost.run)...' -ForegroundColor Yellow
   Write-Host 'Pressione Ctrl+C ou feche esta janela para encerrar.' -ForegroundColor DarkGray
   Write-Host ''
 
-  # Only redirect stderr (cloudflared logs to stderr); use --protocol http2 for reliability on BR ISPs
+  $sshCmd = Get-Command ssh -ErrorAction SilentlyContinue
+  if (-not $sshCmd) {
+    throw 'OpenSSH (ssh.exe) nao encontrado no Windows.'
+  }
+
   $psi = New-Object System.Diagnostics.ProcessStartInfo
-  $psi.FileName = $cloudflaredPath
-  $psi.Arguments = "tunnel --protocol http2 --url http://127.0.0.1:$port --no-autoupdate"
+  $psi.FileName = $sshCmd.Source
+  $psi.Arguments = "-o StrictHostKeyChecking=no -o UserKnownHostsFile=NUL -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -T -R 80:127.0.0.1:$port nokey@localhost.run"
   $psi.UseShellExecute = $false
-  $psi.RedirectStandardError = $true
-  $psi.RedirectStandardOutput = $false
+  $psi.RedirectStandardOutput = $true
+  $psi.RedirectStandardError = $false
 
-  $cfProc = New-Object System.Diagnostics.Process
-  $cfProc.StartInfo = $psi
-  [void]$cfProc.Start()
+  $tunnelProc = New-Object System.Diagnostics.Process
+  $tunnelProc.StartInfo = $psi
+  [void]$tunnelProc.Start()
 
-  $url = $null
   $announced = $false
-
-  while (-not $cfProc.HasExited) {
-    $line = $cfProc.StandardError.ReadLine()
+  while (-not $tunnelProc.HasExited) {
+    $line = $tunnelProc.StandardOutput.ReadLine()
     if ($null -eq $line) { break }
 
-    if (-not $url -and $line -match '(https://[a-z0-9-]+\.trycloudflare\.com)') {
+    if (-not $announced -and $line -match '(https://[a-z0-9-]+\.lhr\.life)') {
       $url = $Matches[1]
-      Write-Host "Link gerado ($url) - aguardando DNS da Cloudflare propagar..." -ForegroundColor Cyan
-    }
-
-    if ($url -and -not $announced -and $line -match 'Registered tunnel connection') {
-      # Wait until DNS resolves & /health responds before copying/printing so browser never caches NXDOMAIN!
-      $dnsReady = $false
-      for ($attempt = 0; $attempt -lt 15; $attempt++) {
-        Start-Sleep -Seconds 1
+      $verified = $false
+      for ($attempt = 0; $attempt -lt 8; $attempt++) {
+        Start-Sleep -Milliseconds 700
         try {
-          $h = Invoke-RestMethod -Uri "$url/health" -TimeoutSec 3
-          if ($h.ok) { $dnsReady = $true; break }
+          $h = Invoke-RestMethod -Uri "$url/health" -TimeoutSec 4
+          if ($h.ok) { $verified = $true; break }
         } catch { }
       }
 
@@ -120,23 +95,18 @@ try {
       Write-Host '============================================================' -ForegroundColor Green
       Write-Host "  LINK PARA SEUS AMIGOS:  $url" -ForegroundColor Yellow
       Write-Host "  LINK NO SEU PC:         http://localhost:$port" -ForegroundColor White
-      if ($dnsReady) {
-        Write-Host '  STATUS: ONLINE E VERIFICADO! (Ja copiado p/ Ctrl+V)' -ForegroundColor Green
+      if ($verified) {
+        Write-Host '  STATUS: ONLINE E VERIFICADO (/health OK)! Copiado p/ Ctrl+V!' -ForegroundColor Green
       } else {
-        Write-Host '  STATUS: Tunel conectado! Se der "Servidor nao encontrado",' -ForegroundColor Yellow
-        Write-Host '  aguarde 10s e recarregue (ou use DNS 1.1.1.1 / 8.8.8.8).' -ForegroundColor Yellow
+        Write-Host '  STATUS: Tunel aberto! Copiado p/ Ctrl+V.' -ForegroundColor Cyan
       }
       Write-Host '============================================================' -ForegroundColor Green
       Write-Host ''
     }
-
-    if ($line -match 'ERR|failed|error') {
-      Write-Host "[cloudflared] $line" -ForegroundColor DarkYellow
-    }
   }
 } finally {
-  if ($cfProc -and -not $cfProc.HasExited) {
-    try { $cfProc.Kill() } catch { }
+  if ($tunnelProc -and -not $tunnelProc.HasExited) {
+    try { $tunnelProc.Kill() } catch { }
   }
   if ($serverProc -and -not $serverProc.HasExited) {
     try { Stop-Process -Id $serverProc.Id -Force } catch { }
