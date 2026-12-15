@@ -79,9 +79,7 @@ try {
     if ($null -eq $line) { break }
 
     $newUrl = $null
-    if ($line -match '(https://[a-z0-9.-]+\.serveousercontent\.com)') {
-      $newUrl = $Matches[1]
-    } elseif ($line -match '(https://[a-z0-9.-]+\.serveo\.net)') {
+    if ($line -match 'Forwarding HTTP traffic from (https://[a-z0-9.-]+)') {
       $newUrl = $Matches[1]
     }
 
