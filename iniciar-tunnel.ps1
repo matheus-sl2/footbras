@@ -53,7 +53,7 @@ try {
   }
 
   Write-Host "Servidor pronto em http://localhost:$port !" -ForegroundColor Green
-  Write-Host 'Abrindo tunel publico HTTPS/WebSocket (localhost.run)...' -ForegroundColor Yellow
+  Write-Host 'Abrindo tunel publico HTTPS/WebSocket rapido (serveo.net)...' -ForegroundColor Yellow
   Write-Host 'Pressione Ctrl+C ou feche esta janela para encerrar.' -ForegroundColor DarkGray
   Write-Host ''
 
@@ -64,7 +64,7 @@ try {
 
   $psi = New-Object System.Diagnostics.ProcessStartInfo
   $psi.FileName = $sshCmd.Source
-  $psi.Arguments = "-o StrictHostKeyChecking=no -o UserKnownHostsFile=NUL -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -T -R 80:127.0.0.1:$port nokey@localhost.run -- --output json"
+  $psi.Arguments = "-o StrictHostKeyChecking=no -o UserKnownHostsFile=NUL -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -T -R 80:127.0.0.1:$port serveo.net"
   $psi.UseShellExecute = $false
   $psi.RedirectStandardOutput = $true
   $psi.RedirectStandardError = $false
@@ -79,9 +79,9 @@ try {
     if ($null -eq $line) { break }
 
     $newUrl = $null
-    if ($line -match '"address"\s*:\s*"([a-z0-9.-]+\.lhr\.life)"') {
-      $newUrl = "https://$($Matches[1])"
-    } elseif ($line -match '(https://[a-z0-9.-]+\.lhr\.life)') {
+    if ($line -match '(https://[a-z0-9.-]+\.serveousercontent\.com)') {
+      $newUrl = $Matches[1]
+    } elseif ($line -match '(https://[a-z0-9.-]+\.serveo\.net)') {
       $newUrl = $Matches[1]
     }
 

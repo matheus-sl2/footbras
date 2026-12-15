@@ -1,6 +1,8 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
+import { Readable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
+import { createGzip, gzipSync } from 'node:zlib';
 import cors from '@fastify/cors';
 import fastifyStatic from '@fastify/static';
 import websocket from '@fastify/websocket';
@@ -75,6 +77,41 @@ export async function createFootbrasServer(options: CreateServerOptions = {}) {
 
   const app = Fastify({ logger: false, bodyLimit: 8 * 1024 * 1024 });
   await app.register(cors, { origin: true });
+
+  // Built-in lightweight gzip compression for HTTP responses & static JS/CSS assets
+  app.addHook('onSend', async (request, reply, payload) => {
+    const acceptEnc = request.headers['accept-encoding'];
+    if (
+      !payload ||
+      reply.getHeader('content-encoding') ||
+      typeof acceptEnc !== 'string' ||
+      !acceptEnc.includes('gzip')
+    ) {
+      return payload;
+    }
+    const contentType = String(reply.getHeader('content-type') ?? '');
+    const compressible =
+      contentType.includes('javascript') ||
+      contentType.includes('text/') ||
+      contentType.includes('json') ||
+      contentType.includes('svg');
+    if (!compressible) return payload;
+
+    if (typeof payload === 'string' || Buffer.isBuffer(payload)) {
+      if (payload.length < 1024) return payload;
+      reply.removeHeader('content-length');
+      reply.header('content-encoding', 'gzip');
+      reply.header('vary', 'Accept-Encoding');
+      return gzipSync(payload);
+    }
+    if (payload instanceof Readable) {
+      reply.removeHeader('content-length');
+      reply.header('content-encoding', 'gzip');
+      reply.header('vary', 'Accept-Encoding');
+      return payload.pipe(createGzip());
+    }
+    return payload;
+  });
   await app.register(websocket, {
     options: { maxPayload: 10 * 1024 * 1024, perMessageDeflate: true },
   });
